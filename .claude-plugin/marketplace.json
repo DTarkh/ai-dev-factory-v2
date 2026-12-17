@@ -1,0 +1,5 @@
+{
+  "name": "ai-factory",
+  "owner": { "name": "DTarkh" },
+  "plugins": [{ "name": "ai-factory", "source": "./", "description": "Turns tasks into reviewed pull requests." }]
+}

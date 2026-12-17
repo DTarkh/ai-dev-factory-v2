@@ -1,0 +1,9 @@
+{
+  "name": "ai-factory",
+  "version": "0.1.0",
+  "description": "Claude Code plugin: tasks in, reviewed pull requests out.",
+  "type": "module",
+  "private": true,
+  "engines": { "node": ">=22.5" },
+  "scripts": { "test": "node --test \"test/**/*.test.mjs\"" }
+}
