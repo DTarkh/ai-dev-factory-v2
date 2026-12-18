@@ -54,3 +54,21 @@ test("job skill: user-invoked, uses the agents and intent refine, no diagrams", 
   assert.doesNotMatch(text, /node scripts\/|workspaces\/|board\.json/);
   for (const pattern of HUMAN_ONLY) assert.doesNotMatch(text, pattern);
 });
+
+test("setup skill: invocable by the model, writes every file, no diagrams", () => {
+  const text = skill("setup");
+  assert.match(front(text), /^name: setup$/m);
+  assert.doesNotMatch(front(text), /disable-model-invocation/);
+  for (const file of [
+    ".ai-factory/config.json",
+    ".claude/settings.json",
+    ".claude/settings.local.json",
+    ".gitignore",
+    "CLAUDE.md",
+    ".ai-factory/backlog.md",
+  ]) {
+    assert.ok(text.includes(file), file);
+  }
+  assert.ok(text.includes('"format"'));
+  for (const pattern of HUMAN_ONLY) assert.doesNotMatch(text, pattern);
+});
