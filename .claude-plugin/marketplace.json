@@ -1,5 +1,16 @@
 {
   "name": "ai-factory",
-  "owner": { "name": "DTarkh" },
-  "plugins": [{ "name": "ai-factory", "source": "./", "description": "Turns tasks into reviewed pull requests." }]
+  "owner": {
+    "name": "DTarkh"
+  },
+  "metadata": {
+    "description": "AI Factory: a Claude Code plugin that turns tasks into reviewed pull requests."
+  },
+  "plugins": [
+    {
+      "name": "ai-factory",
+      "source": "./",
+      "description": "Turns tasks into reviewed pull requests."
+    }
+  ]
 }
