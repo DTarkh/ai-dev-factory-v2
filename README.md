@@ -1,0 +1,137 @@
+# AI Factory
+
+A Claude Code plugin that turns tasks into reviewed pull requests. It checks each task
+with you before any work starts. Then a spec writer, a builder, a reviewer and an
+approver work on it in its own git worktree. Your checks and CI are the gates, and you
+approve the merge.
+
+## Quick start
+
+You need [Claude Code](https://claude.com/claude-code), Node 22.5 or later, git, and the
+[GitHub CLI](https://cli.github.com) logged in (`gh auth login`). Your repo needs an
+`origin` remote on GitHub.
+
+1. In Claude Code, inside your repo, install the plugin:
+   ```text
+   /plugin marketplace add DTarkh/ai-factory
+   /plugin install ai-factory@ai-factory
+   ```
+2. Set it up. It learns your repo, asks a few questions, writes its config and checks
+   that everything works:
+   ```text
+   /ai-factory:setup
+   ```
+3. Shape your first tasks:
+   ```text
+   /ai-factory:intent next
+   ```
+4. Commit the files setup created. Open a new Claude Code session in the repo, then run:
+   ```text
+   /ai-factory:job next
+   ```
+
+You get a pull request. Merge it on GitHub, or run `/ai-factory:job approve <job-id>`.
+
+## Commands
+
+| Command                                  | What it does                                         |
+| ---------------------------------------- | ---------------------------------------------------- |
+| `/ai-factory:setup`                      | Set up the plugin for this repo, or change the setup |
+| `/ai-factory:intent next`                | Propose the next tasks and shape the ones you pick   |
+| `/ai-factory:intent <idea>`              | Shape one task                                       |
+| `/ai-factory:job next`                   | Start a job from the next task in the backlog        |
+| `/ai-factory:job <task>`                 | Start a job from a task id or a line of text         |
+| `/ai-factory:job approve <job-id>`       | Approve what a job waits for: spec, escalation, merge |
+| `/ai-factory:job rework <job-id> <note>` | Send a job back to the builder with your note        |
+| `/ai-factory:job resume <job-id>`        | Continue a job in this session                       |
+| `/ai-factory:job fix-ci <job-id>`        | Fix red CI on a job's PR                             |
+| `/ai-factory:job status`                 | Table of all jobs                                    |
+| `/ai-factory:job board`                  | Open the dashboard                                   |
+
+One job runs per Claude Code session. Open more sessions to run jobs in parallel.
+
+## Capabilities
+
+- **Works in any repo.** Setup recognises Node, Python, Go, Rust and Makefile projects:
+  their checks, formatters and dev server. For anything else, you type the commands.
+- **Clear tasks first.** Every job checks its task. When it's unclear, the factory asks
+  you the open product decisions in short rounds before any code is written.
+- **Spec before code.** Each task becomes a spec with acceptance criteria, risk and
+  surfaces. You approve it, or it passes by your rule.
+- **One reviewer for everything.** Correctness and tests, scope, security, UX and
+  accessibility, and visual design. It uses a real browser if you turn that on, and
+  runs on a stronger model for risky changes.
+- **Gates.** Your checks must pass before review and before the PR. CI must be green,
+  and the branch must contain the latest base branch, before a merge.
+- **CI fixes.** When CI fails on the PR, a fixer agent finds and fixes the cause.
+- **Parallel jobs.** Each job has its own worktree, branch and ports.
+- **Guardrails.** Each agent writes only its own file. Agents can't push, force-push,
+  merge, or read `.env` files.
+- **Dashboard.** Jobs move across stages live, with each review round and every file
+  an agent wrote.
+
+## How it works
+
+```text
+task → task check (unclear → questions for you) → spec → you approve
+     → build → checks → review (changes → build again, max 2 rounds)
+     → approver → PR → CI (red → fixer) → you approve → merge
+```
+
+| Agent       | Model                          | Writes                                                       |
+| ----------- | ------------------------------ | ------------------------------------------------------------ |
+| spec-writer | Opus                           | `spec.md`: acceptance criteria, files, tests, risk, surfaces |
+| builder     | Opus                           | code and tests on branch `factory/<job-id>`, `build.md`      |
+| reviewer    | Sonnet; Opus for risky changes | `round-N/review.md`                                          |
+| approver    | Opus                           | `decision.md`: approve or escalate, PR title and body        |
+| fixer       | Opus                           | a CI fix, `ci-fix.md`                                        |
+
+The orchestrator runs the workflow itself: worktrees, checks, git, PR, CI and merge.
+Hooks stop it, and every agent, from anything unsafe. Each handoff is a markdown file in
+the job folder.
+
+### Where things live
+
+| What                                 | Where                                                               |
+| ------------------------------------ | ------------------------------------------------------------------- |
+| Config, backlog, task files          | `.ai-factory/` in your repo (committed)                             |
+| Jobs: state and every agent's output | `.ai-factory/data/jobs/<job-id>/` (gitignored)                      |
+| Worktrees                            | `~/.ai-factory/worktrees/<owner>-<repo>/<job-id>/`                  |
+| Permissions                          | `.claude/settings.json`, and `.claude/settings.local.json` per user |
+
+### Configuration
+
+`.ai-factory/config.json` is written by setup. Rerun `/ai-factory:setup` to change it,
+or edit the file.
+
+| Key                             | Meaning                                                   | Default              |
+| ------------------------------- | --------------------------------------------------------- | -------------------- |
+| `baseBranch`                    | branch PRs target                                         | detected             |
+| `commands.checks`               | commands that must all pass                               | detected             |
+| `commands.format`               | formatters and linters in fix mode, run on changed files  | detected             |
+| `commands.install`              | runs in each new worktree                                 | detected             |
+| `commands.dev`                  | dev server, with `{port}`                                 | detected or none     |
+| `sources`                       | task sources                                              | `[{"type":"local"}]` |
+| `checkpoints.spec`              | `always`, `high-risk` or `never`                          | `always`             |
+| `delivery.autoMerge`            | merge on green CI without asking                          | `false`              |
+| `ci.required`, `ci.waitMinutes` | wait for the PR's CI                                      | `true`, `10`         |
+| `review.browser`                | check UI changes in a browser                             | `false`              |
+| `limits`                        | gate failures, review rounds, CI fixes, automatic reworks | `3`, `2`, `3`, `2`   |
+
+## Roadmap
+
+- Audit log in SQLite: every run, step, command and decision, with cost on the dashboard
+- GitHub Issues as a task source; headless and scheduled runs
+- Jira Cloud; several sources at once
+- Evals: production scorecard and an LLM judge on every merged job
+- Server mode; replay evals
+
+See `DESIGN.md` for the full design.
+
+## Development
+
+```bash
+npm test                     # hook and dashboard tests
+claude --plugin-dir .        # run Claude Code with this checkout as the plugin
+claude plugin validate .     # check the manifests
+```
