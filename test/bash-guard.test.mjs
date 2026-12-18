@@ -64,6 +64,10 @@ test("git changes only through git -C <worktree>; read-only agents don't change 
     0,
   );
   assert.equal(bash(root, undefined, "git status"), 0);
+  assert.equal(
+    bash(root, "ai-factory:builder", `ls .git && git -C ${ws} commit -m x`),
+    0,
+  );
 });
 
 test("worktrees, push and gh pr are the orchestrator's", () => {
@@ -101,6 +105,11 @@ test("worktrees, push and gh pr are the orchestrator's", () => {
 test("rm -rf and .env are refused", () => {
   const { root, ws } = project();
   assert.equal(bash(root, undefined, "rm -rf node_modules"), 2);
+  assert.equal(bash(root, undefined, "rm -r -f node_modules"), 2);
+  assert.equal(bash(root, undefined, "ls && rm -R --force dist"), 2);
+  assert.equal(bash(root, undefined, "rm --recursive --force dist"), 2);
+  assert.equal(bash(root, undefined, "rm -r dist && rm -f a.txt"), 0);
+  assert.equal(bash(root, undefined, "npm run perform -- -rf"), 0);
   assert.equal(bash(root, "ai-factory:builder", `cd ${ws} && cat .env`), 2);
   assert.equal(
     bash(root, "ai-factory:builder", `cd ${ws} && cp .env.example x`),

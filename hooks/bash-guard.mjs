@@ -46,7 +46,7 @@ if (has(/\bgit\s+worktree\b/) && agent)
   block(`${agent} can't run git worktree; the orchestrator manages worktrees`);
 
 if (changesGit) {
-  const bareGitCalls = (command.match(/\bgit\s+(?!-C\b)/g) ?? []).length;
+  const bareGitCalls = (command.match(/(?<![\w./-])git\s+(?!-C\b)/g) ?? []).length;
   if (bareGitCalls > 0)
     block(`during job ${job.id}, git changes run only as \`git -C ${ws} ...\``);
   for (const dir of gitDirs) {
@@ -142,12 +142,14 @@ if (/\bgh\s+pr\s+merge\b/.test(command)) {
   }
 }
 
-if (
-  /\brm\s+(-\w*r\w*f|-\w*f\w*r|--recursive\s+--force|--force\s+--recursive)\b/.test(
-    command,
-  )
-)
-  block("rm -rf is not allowed");
+// Flags may be split (`rm -r -f`) or long (`--recursive --force`).
+for (const [, args] of command.matchAll(/(?<![\w./-])rm\s+([^;&|]*)/g)) {
+  const flags = args.split(/\s+/).filter((a) => a.startsWith("-"));
+  const short = flags.filter((f) => !f.startsWith("--")).join("");
+  const recursive = /[rR]/.test(short) || flags.includes("--recursive");
+  const force = short.includes("f") || flags.includes("--force");
+  if (recursive && force) block("rm -rf is not allowed");
+}
 if (/(^|[\s'"=/<])\.env(?!\.example)(\.[\w-]+)?(\s|$|['"])/.test(command))
   block(".env files may contain secrets and are off limits");
 
