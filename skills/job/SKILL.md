@@ -142,7 +142,7 @@ Ask with AskUserQuestion. Append the answer to `JOB/human-notes.md` under `## <c
 ### 0. Arguments
 
 1. `status`: Glob `<ROOT>/.ai-factory/data/jobs/*/status.json` and read each. Print a table: id, stage (plus waiting), round, review, PR, note. Stop.
-2. `board`: run `node "${CLAUDE_PLUGIN_ROOT}/dashboard/serve.mjs" start`. Print the URL it prints. Stop.
+2. `board`: run `cd <ROOT> && node "${CLAUDE_PLUGIN_ROOT}/dashboard/serve.mjs" start`. Print the URL it prints. Stop.
 3. CONFIG missing → invoke the skill `ai-factory:setup`, then continue.
 4. `approve|rework|resume|fix-ci <job-id>`:
    1. Another job with this `sessionId` whose stage isn't `merged`, `stopped` or `pr` → say so and stop.
