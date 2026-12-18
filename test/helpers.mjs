@@ -43,3 +43,46 @@ export function addWorktree(root, id) {
   sh(root, "git", ["worktree", "add", "-q", "-b", `factory/${id}`, ws, "origin/main"]);
   return ws;
 }
+
+export const SESSION = "11111111-1111-1111-1111-111111111111";
+
+// A repo with config, a worktree for job j1 and its status.json owned by SESSION.
+export function project(extra = {}) {
+  const repo = makeRepo({
+    config: {
+      version: 1,
+      baseBranch: "main",
+      commands: { checks: ['node -e "process.exit(0)"'] },
+    },
+  });
+  const ws = addWorktree(repo.root, "j1");
+  const dir = join(repo.root, ".ai-factory", "data", "jobs", "j1");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(
+    join(dir, "status.json"),
+    JSON.stringify({
+      id: "j1",
+      sessionId: SESSION,
+      stage: "build",
+      workspace: ws,
+      branch: "factory/j1",
+      baseBranch: "main",
+      prUrl: null,
+      ...extra,
+    }),
+  );
+  return { ...repo, ws, dir };
+}
+
+export function hook(name, root, input, env = {}) {
+  return spawnSync("node", [join(PLUGIN, "hooks", `${name}.mjs`)], {
+    input: JSON.stringify({
+      session_id: SESSION,
+      cwd: root,
+      transcript_path: "/x/t.jsonl",
+      ...input,
+    }),
+    env: { ...process.env, CLAUDE_PROJECT_DIR: root, ...env },
+    encoding: "utf8",
+  });
+}
