@@ -86,3 +86,6 @@ export function hook(name, root, input, env = {}) {
     encoding: "utf8",
   });
 }
+
+// Text meant for humans that skills and agents must not contain: box drawings, arrow diagrams.
+export const HUMAN_ONLY = [/[┌┐└┘│─▼►◄]/, /```text\n[^`]*→[^`]*```/];
