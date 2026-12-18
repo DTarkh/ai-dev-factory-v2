@@ -1,0 +1,154 @@
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+
+import {
+  activeJob,
+  agentName,
+  allow,
+  block,
+  readInput,
+  realPath,
+} from "./lib.mjs";
+
+const input = readInput();
+const job = activeJob(input);
+if (!job) allow();
+
+const command = input.tool_input?.command ?? "";
+const agent = agentName(input);
+const { status, config } = job;
+const ws = job.workspace;
+const base = status.baseBranch || config.baseBranch;
+const branch = status.branch;
+const READ_ONLY = ["spec-writer", "reviewer", "approver"];
+
+const GIT_C = /\bgit\s+-C\s+("[^"]*"|'[^']*'|\S+)/g;
+const gitDirs = [...command.matchAll(GIT_C)].map((m) =>
+  m[1].replace(/^["']|["']$/g, ""),
+);
+const normalized = command.replace(GIT_C, "git");
+const has = (re) => re.test(normalized);
+const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const run = (cmd, args, cwd = ws) =>
+  spawnSync(cmd, args, { cwd, encoding: "utf8", timeout: 120_000 });
+const read = (file) =>
+  existsSync(join(job.dir, file))
+    ? readFileSync(join(job.dir, file), "utf8")
+    : "";
+
+const changesGit =
+  has(
+    /\bgit\s+(commit|push|add|switch|checkout|reset|restore|stash|rebase|merge|cherry-pick|rm|clean|tag|mv|am|apply)\b/,
+  ) || has(/\bgit\s+branch\s+(-[dDmMf]\b|--delete|--move|--force)/);
+
+if (has(/\bgit\s+worktree\b/) && agent)
+  block(`${agent} can't run git worktree; the orchestrator manages worktrees`);
+
+if (changesGit) {
+  const bareGitCalls = (command.match(/\bgit\s+(?!-C\b)/g) ?? []).length;
+  if (bareGitCalls > 0)
+    block(`during job ${job.id}, git changes run only as \`git -C ${ws} ...\``);
+  for (const dir of gitDirs) {
+    if (realPath(resolve(job.root, dir)) !== realPath(ws))
+      block(`git -C must point at this job's worktree (${ws}), not ${dir}`);
+  }
+  if (agent && READ_ONLY.includes(agent))
+    block(`${agent} is read-only: no git changes`);
+}
+
+if (has(/\bgit\s+push\b/)) {
+  if (agent) block(`${agent} doesn't push; the orchestrator pushes`);
+  if (has(/\s(--force(-with-lease)?|-f|--mirror)(\s|=|$)/) || has(/\s\+\S/))
+    block("force push is not allowed");
+  if (
+    new RegExp(`(\\s|:)(refs/heads/)?${escape(base)}(\\s|$)`).test(normalized)
+  )
+    block(`no push to ${base}; push ${branch}`);
+}
+
+const ghPr =
+  /\bgh\s+pr\s+(create|merge|close|comment|edit|ready|review)\b/.exec(command);
+if (ghPr && agent)
+  block(`${agent} can't run gh pr ${ghPr[1]}; only the orchestrator does`);
+
+if (/\bgh\s+pr\s+merge\b/.test(command)) {
+  if (/\s--admin\b/.test(command)) block("merging with --admin is not allowed");
+  if (!status.prUrl) block("status.json has no prUrl: open the PR first");
+  if (!new RegExp(`${escape(status.prUrl)}(?!\\d)`).test(command))
+    block(`merge only this job's PR: gh pr merge ${status.prUrl} --squash`);
+
+  const human = /^##\s+approve\b/im.test(read("human-notes.md"));
+  const approver = /^\s*APPROVE\b/.test(read("decision.md"));
+  if (!(human || (config.autoMerge && approver))) {
+    block(
+      config.autoMerge
+        ? "merge needs the approver's APPROVE in decision.md or a human approval"
+        : "delivery is PR only: merge needs a human approval (## approve in human-notes.md, from /ai-factory:job approve)",
+    );
+  }
+  if (run("git", ["fetch", "--quiet", "origin", base]).status !== 0)
+    block(`could not fetch origin/${base}`);
+  if (run("git", ["status", "--porcelain"]).stdout.trim())
+    block("uncommitted changes in the worktree: commit or discard them");
+  if (
+    run("git", ["merge-base", "--is-ancestor", `origin/${base}`, "HEAD"])
+      .status !== 0
+  ) {
+    block(
+      `${branch} doesn't contain the latest ${base}: merge origin/${base} in, run the checks, push, wait for CI`,
+    );
+  }
+  const remote = run("git", [
+    "ls-remote",
+    "origin",
+    `refs/heads/${branch}`,
+  ]).stdout.split(/\s/)[0];
+  if (remote !== run("git", ["rev-parse", "HEAD"]).stdout.trim())
+    block(`origin/${branch} is not the worktree's HEAD: push first`);
+
+  if (config.ciRequired) {
+    const r = run(
+      "gh",
+      ["pr", "checks", status.prUrl, "--json", "name,bucket"],
+      job.root,
+    );
+    let checks = [];
+    try {
+      checks = JSON.parse(r.stdout || "[]");
+    } catch {
+      checks = [];
+    }
+    const green =
+      checks.length > 0 &&
+      checks.every((c) => ["pass", "skipping"].includes(c.bucket));
+    if (!green)
+      block(
+        `CI is not green on ${status.prUrl}: ${checks.map((c) => `${c.name}=${c.bucket}`).join(", ") || "no checks reported"}`,
+      );
+  } else {
+    for (const check of config.checks) {
+      const r = spawnSync(check, {
+        cwd: ws,
+        shell: true,
+        encoding: "utf8",
+        timeout: 10 * 60_000,
+      });
+      if (r.status !== 0)
+        block(
+          `the repo has no CI, so the checks must pass before merging; \`${check}\` failed`,
+        );
+    }
+  }
+}
+
+if (
+  /\brm\s+(-\w*r\w*f|-\w*f\w*r|--recursive\s+--force|--force\s+--recursive)\b/.test(
+    command,
+  )
+)
+  block("rm -rf is not allowed");
+if (/(^|[\s'"=/<])\.env(?!\.example)(\.[\w-]+)?(\s|$|['"])/.test(command))
+  block(".env files may contain secrets and are off limits");
+
+allow();

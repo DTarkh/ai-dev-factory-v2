@@ -1,0 +1,17 @@
+#!/usr/bin/env node
+const { appendFileSync } = require("node:fs");
+const args = process.argv.slice(2);
+if (process.env.GH_LOG)
+  appendFileSync(process.env.GH_LOG, `${JSON.stringify(args)}\n`);
+const [a, b] = args;
+if (a === "pr" && b === "checks") {
+  if (!process.env.GH_CHECKS) {
+    console.error("no checks reported on the 'factory/x' branch");
+    process.exit(1);
+  }
+  console.log(process.env.GH_CHECKS);
+  process.exit(0);
+}
+if (a === "auth" && b === "status") process.exit(0);
+console.error(`fake gh: unsupported: ${args.join(" ")}`);
+process.exit(1);
