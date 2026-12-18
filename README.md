@@ -32,6 +32,36 @@ You need [Claude Code](https://claude.com/claude-code), Node 22.5 or later, git,
 
 You get a pull request. Merge it on GitHub, or run `/ai-factory:job approve <job-id>`.
 
+## What it adds to your repo
+
+The plugin's code (skills, agents, hooks, dashboard) installs once per machine, into
+Claude Code's plugin folder (`~/.claude/plugins/`). None of it is copied into your repo.
+Setup adds only configuration and job data:
+
+| Path                                           | Committed | Contents                                       |
+| ---------------------------------------------- | --------- | ---------------------------------------------- |
+| `.ai-factory/config.json`                      | yes       | checks, base branch, delivery and review rules |
+| `.ai-factory/backlog.md`, `.ai-factory/tasks/` | yes       | the task queue and shaped tasks                |
+| `.ai-factory/data/`                            | no        | each job's state and every agent's output      |
+| `.claude/settings.json`                        | yes       | shared permission rules for the factory        |
+| `.claude/settings.local.json`                  | no        | your worktree folder and its permissions       |
+| `.gitignore`                                   | yes       | one line: `.ai-factory/data/`                  |
+| `CLAUDE.md`                                    | yes       | a short AI Factory block                       |
+
+Code changes never happen in your checkout. Each job gets its own git worktree in
+`~/.ai-factory/worktrees/<owner>-<repo>/<job-id>/`, on branch `factory/<job-id>`, and is
+removed after the merge.
+
+## Joining a repo that already uses it
+
+The committed files are shared, but `.claude/settings.local.json` is per person. Each
+teammate:
+
+1. Installs the plugin (Quick start, step 1).
+2. Runs `/ai-factory:setup`. It uses the committed config as its defaults, so you
+   confirm instead of answering again, and it adds your own `.claude/settings.local.json`.
+3. Opens a new Claude Code session in the repo and runs `/ai-factory:job next`.
+
 ## Commands
 
 | Command                                  | What it does                                         |
@@ -89,15 +119,6 @@ task → task check (unclear → questions for you) → spec → you approve
 The orchestrator runs the workflow itself: worktrees, checks, git, PR, CI and merge.
 Hooks stop it, and every agent, from anything unsafe. Each handoff is a markdown file in
 the job folder.
-
-### Where things live
-
-| What                                 | Where                                                               |
-| ------------------------------------ | ------------------------------------------------------------------- |
-| Config, backlog, task files          | `.ai-factory/` in your repo (committed)                             |
-| Jobs: state and every agent's output | `.ai-factory/data/jobs/<job-id>/` (gitignored)                      |
-| Worktrees                            | `~/.ai-factory/worktrees/<owner>-<repo>/<job-id>/`                  |
-| Permissions                          | `.claude/settings.json`, and `.claude/settings.local.json` per user |
 
 ### Configuration
 
