@@ -126,8 +126,6 @@ or edit the file.
 - Evals: production scorecard and an LLM judge on every merged job
 - Server mode; replay evals
 
-See `DESIGN.md` for the full design.
-
 ## Development
 
 ```bash
