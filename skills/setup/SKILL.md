@@ -103,8 +103,8 @@ At most two AskUserQuestion rounds. The first option is recommended.
 
 The sandbox blocks what browser review needs: file watching, a dev server on localhost, and the browser's own files. Ask one of these, by what was found:
 
-- Sandbox offered (§1) and dev found: "The sandbox and browser review don't work together yet. Which one?" Options: "Sandbox, no browser review" (recommended: the OS limits job commands to the worktree, the caches and HOSTS; the reviewer checks UI from the code) / "Browser review, no sandbox" (needs `agent-browser`) / "Neither".
-- Sandbox offered, no dev: "Run jobs in Claude Code's sandbox?" Yes (recommended) / No.
+- Sandbox offered (§1) and dev found: "The sandbox and browser review don't work together yet. Which one?" Options: "Neither" (recommended: the sandbox is experimental with job worktrees) / "Browser review, no sandbox" (needs `agent-browser`) / "Sandbox, no browser review" (experimental: the OS limits job commands to the worktree, the caches and HOSTS).
+- Sandbox offered, no dev: "Run jobs in Claude Code's sandbox?" No (recommended: experimental with job worktrees) / Yes (experimental).
 - No sandbox, dev found: "Check UI changes in a real browser?" No (recommended without agent-browser) / Yes (needs `agent-browser`).
 
 ## 4. Write
@@ -128,7 +128,7 @@ Show each file's new content, or the change for existing files. Ask "Write these
      "delivery": { "autoMerge": false },
      "ci": { "required": true, "waitMinutes": 10 },
      "review": { "browser": false },
-     "sandbox": true,
+     "sandbox": false,
      "limits": {
        "gateFails": 3,
        "reviewRounds": 2,
@@ -188,6 +188,10 @@ Report each item as ✓ or ✗ with a one-line detail. When this session runs in
    3. Stop the background shell with TaskStop.
 6. `git -C <ROOT> worktree remove --force <WORKTREES>/_verify`
 7. `.ai-factory/backlog.md` reads.
+8. Branch protection: `gh api repos/<REPO>/branches/<BASE>/protection`. Report ⚠ instead of ✗; it never blocks setup.
+   - Succeeds → ✓ "<BASE> is protected on GitHub".
+   - "Branch not protected" → ⚠ "Protect <BASE> on GitHub: require a pull request and passing status checks, and block force pushes. Then nothing reaches <BASE> without a PR and green CI, whatever runs on this machine: https://github.com/<REPO>/settings/branches". Don't require approving reviews unless the user merges on GitHub: `/ai-factory:job approve` isn't a GitHub review.
+   - Any other error (plan or permission) → ⚠ "Couldn't read branch protection for <BASE>; check https://github.com/<REPO>/settings/branches".
 
 ✗ → give the fix in one line and return to the matching question. A failing check on BASE → the user fixes the repo or removes the check.
 

@@ -74,6 +74,7 @@ test("setup skill: invocable by the model, writes every file, no diagrams", () =
     assert.ok(text.includes(file), file);
   }
   assert.ok(text.includes('"format"'));
+  assert.match(text, /branches\/<BASE>\/protection/);
   for (const key of [
     '"sandbox"',
     "allowUnsandboxedCommands",

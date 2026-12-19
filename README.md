@@ -210,30 +210,31 @@ or edit the file.
 | `delivery.autoMerge`            | merge on green CI without asking                          | `false`              |
 | `ci.required`, `ci.waitMinutes` | wait for the PR's CI                                      | `true`, `10`         |
 | `review.browser`                | check UI changes in a browser                             | `false`              |
-| `sandbox`                       | run job commands in Claude Code's sandbox                 | `true` where available |
+| `sandbox`                       | run job commands in Claude Code's sandbox (experimental)  | `false`              |
 | `limits`                        | gate failures, review rounds, CI fixes, automatic reworks, test disputes | `3`, `2`, `3`, `2`, `2` |
 
-### Sandbox
+### Safety
 
 The factory works on your machine: installs, checks, tests and the dev server run locally
-in the job's worktree. Only the finished PR goes to GitHub. The hooks guard the factory's
-own rules, but they match command text and aren't a security boundary. Setup offers
-Claude Code's sandbox (macOS, Linux and WSL2), which the OS enforces:
+in the job's worktree. Only the finished PR goes to GitHub. Three layers protect you:
 
-- **Files:** commands write only in the worktree and the package caches.
-- **Network:** only GitHub and your package registries.
-- **Credentials:** `~/.ssh`, `~/.aws` and similar stay hidden from job commands.
-- **No escape:** agents never run anything outside the sandbox; the hooks refuse it. A
-  blocked command stops the job, and it tells you what to allow.
+1. **Hooks** (always on) stop the factory's own mistakes: each agent writes only its own
+   files, agents can't push or merge, no force push, no `rm -rf`, no `.env`, and no
+   weakened tests. They match command text, so they aren't a security boundary.
+2. **Branch protection on GitHub** (recommended; setup checks it). Require a pull request
+   and passing status checks on your base branch, and block force pushes. Then nothing
+   lands there without a PR and green CI, whatever runs on your machine. Don't require
+   approving reviews unless you merge on GitHub: `/ai-factory:job approve` isn't a
+   GitHub review.
+3. **Claude Code's sandbox** (experimental, off by default). The OS limits job commands
+   to the worktree, the package caches, GitHub and your registries, and hides `~/.ssh`
+   and similar. It turns browser review off, and it isn't proven with job worktrees yet.
+   Agents never run anything outside it; only the orchestrator runs `gh` and git's fetch,
+   push and worktree commands outside it, and the hooks refuse anything else.
 
-A few commands run outside the sandbox, and only from the orchestrator: `gh` and git's
-fetch and push, which need your GitHub login, and creating and removing worktrees, which
-writes to your checkout's `.git` folder. The hooks refuse any other command outside the
-sandbox. The settings go in `.claude/settings.local.json`; rerun `/ai-factory:setup` to
-change them.
-
-The sandbox and browser review don't work together yet: the sandbox blocks the dev
-server's file watching and the browser. Setup asks which one you want.
+With tasks you write yourself, in your own repo, layers 1 and 2 are enough. Before
+running untrusted tasks (GitHub Issues) or unattended runs, run Claude Code in a dev
+container: it isolates the whole session, and worktrees and the browser work inside it.
 
 ## Roadmap
 
