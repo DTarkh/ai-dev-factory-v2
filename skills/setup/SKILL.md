@@ -101,10 +101,10 @@ At most two AskUserQuestion rounds. The first option is recommended.
 | Does the repo run CI on pull requests? Ask only if no CI was found. | No CI: don't wait / It has CI                                                      | `ci.required`                                      |
 | Sandbox and browser review: see below.                              |                                                                                    | `sandbox`, `review.browser`                        |
 
-The sandbox blocks what browser review needs: file watching, a dev server on localhost, and the browser's own files. Ask one of these, by what was found:
+The sandbox and browser review exclude each other. Ask one of these, by what was found:
 
-- Sandbox offered (§1) and dev found: "The sandbox and browser review don't work together yet. Which one?" Options: "Neither" (recommended: the sandbox is experimental with job worktrees) / "Browser review, no sandbox" (needs `agent-browser`) / "Sandbox, no browser review" (experimental: the OS limits job commands to the worktree, the caches and HOSTS).
-- Sandbox offered, no dev: "Run jobs in Claude Code's sandbox?" No (recommended: experimental with job worktrees) / Yes (experimental).
+- Sandbox offered (§1) and dev found: "Browser review or sandbox?" Options: "Neither" (recommended) / "Browser review" (needs `agent-browser`) / "Sandbox" (the OS limits job commands to the worktree, the caches and HOSTS; no browser review).
+- Sandbox offered, no dev: "Run jobs in Claude Code's sandbox?" No (recommended) / Yes.
 - No sandbox, dev found: "Check UI changes in a real browser?" No (recommended without agent-browser) / Yes (needs `agent-browser`).
 
 ## 4. Write
@@ -160,7 +160,6 @@ Show each file's new content, or the change for existing files. Ask "Write these
        "network": { "allowedDomains": ["<each HOSTS entry>"] }
      }
      ```
-     `gh` runs outside the sandbox: it needs the user's GitHub login. The orchestrator runs git's fetch, push, `worktree add|remove` and `branch -D` outside the sandbox one call at a time, because they need that login or write the checkout's `.git/config` and `.git/worktrees/`, which the sandbox protects. The bash-guard hook refuses every other command outside the sandbox, and every agent's.
 4. `.gitignore`: add `.ai-factory/data/` if missing.
 5. `CLAUDE.md`: add, or replace, the block between `<!-- ai-factory:start -->` and `<!-- ai-factory:end -->`:
    ```markdown
@@ -197,7 +196,7 @@ Report each item as ✓ or ✗ with a one-line detail. When this session runs in
 
 ## 6. Continue
 
-1. Say: the permission and sandbox changes take effect in the next Claude Code session. Sandbox on: setup ran its checks outside the sandbox. If the first job reports a path or domain the sandbox blocked, rerun `/ai-factory:setup` and add it.
+1. Say: the permission and sandbox changes take effect in the next Claude Code session.
 2. Ask: "Shape the first tasks now?" Yes → invoke the skill `ai-factory:intent` with `next`.
 3. End with the next steps:
    - commit `.ai-factory/config.json`, `.ai-factory/backlog.md`, `.claude/settings.json`, `.gitignore`, `CLAUDE.md`

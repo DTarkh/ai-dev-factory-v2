@@ -228,7 +228,7 @@ in the job's worktree. Only the finished PR goes to GitHub. Three layers protect
    GitHub review.
 3. **Claude Code's sandbox** (experimental, off by default). The OS limits job commands
    to the worktree, the package caches, GitHub and your registries, and hides `~/.ssh`
-   and similar. It turns browser review off, and it isn't proven with job worktrees yet.
+   and similar. It turns browser review off.
    Agents never run anything outside it; only the orchestrator runs `gh` and git's fetch,
    push and worktree commands outside it, and the hooks refuse anything else.
 
