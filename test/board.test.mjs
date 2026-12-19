@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
@@ -93,4 +93,14 @@ test("serve.mjs start prints the URL; stop stops it", async () => {
     }).stdout.trim(),
     "stopped",
   );
+});
+
+test("the board has a column for every stage the job skill writes", () => {
+  const skill = readFileSync(join(PLUGIN, "skills", "job", "SKILL.md"), "utf8");
+  const line = skill.split("\n").find((l) => l.startsWith("- `stage`:"));
+  const stages = [...line.matchAll(/`([a-z-]+)`/g)].map((m) => m[1]).slice(1);
+  const html = readFileSync(join(PLUGIN, "dashboard", "index.html"), "utf8");
+  const columns = [...html.matchAll(/\{ stage: '([a-z-]+)'/g)].map((m) => m[1]);
+  assert.ok(stages.length > 5);
+  assert.deepEqual(stages.filter((s) => !columns.includes(s)), []);
 });

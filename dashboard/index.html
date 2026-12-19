@@ -332,21 +332,23 @@
 
   // `flow` columns are the automatic pipeline and get a › to the next one.
   const COLUMNS = [
+    { stage: 'intake', label: 'Task check', who: 'orchestrator', flow: true },
     { stage: 'spec', label: 'Spec', who: 'spec-writer · opus', flow: true },
     { stage: 'build', label: 'Build', who: 'builder · opus', flow: true },
     { stage: 'gate', label: 'Gate', who: 'checks · script', flow: true },
     { stage: 'review', label: 'Review', who: 'routed by risk', flow: true },
-    { stage: 'decision', label: 'Approve', who: 'approver · opus' },
+    { stage: 'decision', label: 'Approve', who: 'approver · opus', flow: true },
+    { stage: 'ship', label: 'Ship', who: 'PR · CI' },
     { stage: 'needs-human', label: 'Needs human', who: 'approve · rework', cls: 'human' },
-    { stage: 'merged', label: 'Merged', who: 'main', cls: 'merged-col' },
+    { stage: 'merged', label: 'Merged', who: '', cls: 'merged-col' },
     { stage: 'stopped', label: 'Stopped', who: '', cls: 'stopped-col', onlyIfUsed: true },
-    // Jobs from before auto-merge ended with an open PR; shown only when there are some.
-    { stage: 'pr', label: 'PR open', who: '', cls: 'merged-col', onlyIfUsed: true },
+    // PR ready, waiting for your merge (delivery.autoMerge off); shown only when there are some.
+    { stage: 'pr', label: 'PR open', who: 'merge on GitHub', cls: 'merged-col', onlyIfUsed: true },
   ];
-  const LIVE = new Set(['spec', 'build', 'gate', 'review', 'decision']);
+  const LIVE = new Set(['intake', 'spec', 'build', 'gate', 'review', 'decision', 'ship']);
   const FINAL = new Set(['merged', 'stopped', 'pr']);
   const REVIEWERS = [['security', 'sec'], ['ux', 'ux'], ['ui', 'ui'], ['code', 'code']];
-  const WAITING = { 'spec-approval': 'approve spec', escalation: 'your call' };
+  const WAITING = { 'spec-approval': 'approve spec', escalation: 'your call', merge: 'merge PR' };
 
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) =>
