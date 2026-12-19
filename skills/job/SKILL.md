@@ -27,13 +27,11 @@ You orchestrate one job. You run commands, write job files and spawn agents. You
 - gh: with the PR URL or `--repo <REPO>`, and an absolute path for `--body-file`. Never `cd` for gh.
 - Other commands in WS: `cd <WS> && <command>`.
 - One command per call. No pipes, `;`, redirects, `$(...)` or shell variables.
-- `CONFIG.sandbox` true: run these, and only these, with `dangerouslyDisableSandbox: true`: `git -C <dir> fetch|push|worktree add|worktree remove|worktree prune|branch -D` and `gh`.
 - Read files with Read; search with Grep and Glob. No `cat`, `grep` or `find` in Bash.
 - Bash timeout 600000 for install, checks and `gh pr checks --watch`.
 - `status.json`: Read it, change the fields, Write the whole file. Set `updatedAt` to the current UTC time on every write.
 - After every status write, print one line: `<job-id>: <what happened> → <next step>`.
 - A hook refusal (exit code 2 with a reason): read the reason, correct the command, or follow the step's failure branch. Never work around a hook.
-- A sandbox block (`Operation not permitted`, a refused domain, a sandbox message): never retry outside the sandbox. Step 7.3 with the reason: the command, the path or domain, and "add it with /ai-factory:setup".
 
 ## Job files
 
@@ -131,7 +129,6 @@ BROWSER: <yes if CONFIG.review.browser, else no>
 - Read and search with Read, Grep, Glob, using absolute paths under WS. No `cat`, `grep`, `rg` or `find` in Bash.
 - Change code only in WS. Write your output file only in JOB. The Write tool creates folders; never `mkdir`.
 - A denied command: do the same with another tool and continue. Always write your output file.
-- A command the sandbox blocks (`Operation not permitted`, a refused domain): never retry it outside the sandbox. Report BLOCKED with the command and the path or domain.
 ```
 
 ## Agents

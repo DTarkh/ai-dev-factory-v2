@@ -57,7 +57,6 @@ test("job skill: user-invoked, uses the agents and intent refine, no diagrams", 
   assert.match(front(text), /stop <job-id> \| clean/);
   for (const step of ["### 12. Clean up", "### 13. Stop", "### 14. Clean"])
     assert.ok(text.includes(step), step);
-  assert.match(text, /dangerouslyDisableSandbox: true/);
   assert.doesNotMatch(text, /node scripts\/|workspaces\/|board\.json/);
   for (const pattern of HUMAN_ONLY) assert.doesNotMatch(text, pattern);
 });
@@ -78,12 +77,6 @@ test("setup skill: invocable by the model, writes every file, no diagrams", () =
   }
   assert.ok(text.includes('"format"'));
   assert.match(text, /branches\/<BASE>\/protection/);
-  for (const key of [
-    '"sandbox"',
-    "allowUnsandboxedCommands",
-    "allowedDomains",
-    "dangerouslyDisableSandbox",
-  ])
-    assert.ok(text.includes(key), key);
+  assert.doesNotMatch(text, /sandbox/i);
   for (const pattern of HUMAN_ONLY) assert.doesNotMatch(text, pattern);
 });
