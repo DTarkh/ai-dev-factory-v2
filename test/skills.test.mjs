@@ -54,6 +54,9 @@ test("job skill: user-invoked, uses the agents and intent refine, no diagrams", 
     assert.ok(text.includes(field), field);
   assert.match(text, /rev-list --count origin\/<BASE>\.\.<BASE>/);
   assert.match(text, /gh pr view <prUrl> --json state,mergedAt/);
+  assert.match(front(text), /stop <job-id> \| clean/);
+  for (const step of ["### 12. Clean up", "### 13. Stop", "### 14. Clean"])
+    assert.ok(text.includes(step), step);
   assert.match(text, /dangerouslyDisableSandbox: true/);
   assert.doesNotMatch(text, /node scripts\/|workspaces\/|board\.json/);
   for (const pattern of HUMAN_ONLY) assert.doesNotMatch(text, pattern);

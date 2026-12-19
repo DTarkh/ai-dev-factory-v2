@@ -1,7 +1,7 @@
 ---
 name: job
 description: AI Factory orchestrator. Runs one job in this session: task check, spec, acceptance tests, build, gate, review, approval, PR, CI, merge.
-argument-hint: <task id | "task text"> | next | approve <job-id> | rework <job-id> <note> | resume <job-id> | fix-ci <job-id> | status | board
+argument-hint: <task id | "task text"> | next | approve <job-id> | rework <job-id> <note> | resume <job-id> | fix-ci <job-id> | stop <job-id> | clean | status | board
 disable-model-invocation: true
 ---
 
@@ -27,7 +27,7 @@ You orchestrate one job. You run commands, write job files and spawn agents. You
 - gh: with the PR URL or `--repo <REPO>`, and an absolute path for `--body-file`. Never `cd` for gh.
 - Other commands in WS: `cd <WS> && <command>`.
 - One command per call. No pipes, `;`, redirects, `$(...)` or shell variables.
-- `CONFIG.sandbox` true: run these, and only these, with `dangerouslyDisableSandbox: true`: `git -C <dir> fetch|push|worktree add|worktree remove|branch -D` and `gh`.
+- `CONFIG.sandbox` true: run these, and only these, with `dangerouslyDisableSandbox: true`: `git -C <dir> fetch|push|worktree add|worktree remove|worktree prune|branch -D` and `gh`.
 - Read files with Read; search with Grep and Glob. No `cat`, `grep` or `find` in Bash.
 - Bash timeout 600000 for install, checks and `gh pr checks --watch`.
 - `status.json`: Read it, change the fields, Write the whole file. Set `updatedAt` to the current UTC time on every write.
@@ -150,12 +150,13 @@ Ask with AskUserQuestion. Append the answer to `JOB/human-notes.md` under `## <c
 
 ### 0. Arguments
 
-First, every run: step 11 (sync jobs waiting on a PR). Then:
+First, every run: step 11 (sync and clean up). Then:
 
 1. `status`: Glob `<ROOT>/.ai-factory/data/jobs/*/status.json` and read each. Print a table: id, stage (plus waiting), round, review, PR, note. Stop.
 2. `board`: run `cd <ROOT> && node "${CLAUDE_PLUGIN_ROOT}/dashboard/serve.mjs" start`. Print the URL it prints. Stop.
-3. CONFIG missing → invoke the skill `ai-factory:setup`, then continue.
-4. `approve|rework|resume|fix-ci <job-id>`:
+3. `clean`: step 14. Stop.
+4. CONFIG missing → invoke the skill `ai-factory:setup`, then continue.
+5. `approve|rework|resume|fix-ci|stop <job-id>`:
    1. Another job with this `sessionId` whose stage isn't `merged`, `stopped` or `pr` → say so and stop.
    2. Read `JOB/status.json`. Stage `merged` or `stopped` → say so and stop.
    3. Set `sessionId` to this session.
@@ -164,12 +165,13 @@ First, every run: step 11 (sync jobs waiting on a PR). Then:
       - `approve` otherwise → append `## approve` ("via /ai-factory:job approve"), then step 8.
       - `rework` → step 9 with the note.
       - `fix-ci` → step 10.
+      - `stop` → step 13 with "stopped by the user".
       - `resume`:
         - `waiting: spec-approval` → step 3.4
         - `waiting: escalation` → step 7.3
         - `waiting: merge` → print the PR URL; stop
         - otherwise → the step for `stage`
-5. Anything else → new job: step 1.
+6. Anything else → new job: step 1.
 
 ### 1. Create the job
 
@@ -190,11 +192,7 @@ First, every run: step 11 (sync jobs waiting on a PR). Then:
 5. Claim (backlog items only): Edit the line to `- [x] <item> → <job-id>`. Read the backlog again. If the line shows another job id → go back to 1.
 6. Ports: builder = the lowest of 5110, 5120, 5130, ... not used as `ports.builder` by a job whose stage isn't `merged` or `stopped`. reviewer = builder + 1.
 7. `git -C <ROOT> worktree add -b <BRANCH> <WS> origin/<BASE>`.
-8. `CONFIG.commands.install` set → `cd <WS> && <install>`. On failure:
-   - `git -C <ROOT> worktree remove --force <WS>`
-   - `git -C <ROOT> branch -D <BRANCH>`
-   - Edit the backlog line back to `- [ ] <item>`
-   - print the error and stop
+8. `CONFIG.commands.install` set → `cd <WS> && <install>`. On failure: step 12, edit the backlog line back to `- [ ] <item>`, print the error and stop.
 9. Write `JOB/task.md`: the task file content, or `# <text>`. End it with a blank line and `Source: <source>:<id>`.
 10. Write `JOB/context.md` and `JOB/status.json`, with stage `intake`.
 11. Print one line: the job id, JOB, WS and the task title.
@@ -212,11 +210,7 @@ First, every run: step 11 (sync jobs waiting on a PR). Then:
    1. `note: "shaping the task"`.
    2. Invoke the skill `ai-factory:intent` with `refine <job-id>`.
    3. Its last line is `INTAKE: READY` → `intake: refined` → step 3.
-   4. `INTAKE: STOPPED` → stage `stopped`, then:
-      - Edit the backlog line back to `- [ ] <item>`
-      - `git -C <ROOT> worktree remove --force <WS>`
-      - `git -C <ROOT> branch -D <BRANCH>`
-      - stop
+   4. `INTAKE: STOPPED` → step 13 with "stopped during intake".
 
 ### 3. Spec
 
@@ -235,7 +229,7 @@ First, every run: step 11 (sync jobs waiting on a PR). Then:
         - risk, surfaces and the reviewer model
      3. Options: approve / change (with notes) / stop.
         - change → append the notes. Spawn the spec-writer: "Read JOB/human-notes.md and revise spec.md." Then repeat 3.2–3.4.
-        - stop → stage `stopped`, `waiting: null`. Edit the backlog line back to `- [ ] <item>`. Stop.
+        - stop → step 13 with "stopped at spec approval".
 5. `waiting: null` → step 3a.
 
 ### 3a. Acceptance tests
@@ -309,7 +303,7 @@ First, every run: step 11 (sync jobs waiting on a PR). Then:
       - approve → append `## approve` with the human's words → step 8
       - only when the reason is a refused test, config or suppression change: allow test changes (with notes) → append `## allow-test-changes` with the human's words → step 9 with the notes
       - rework (with notes) → step 9
-      - stop → stage `stopped`, `waiting: null`; stop
+      - stop → step 13 with the reason. Say it closes the PR, if there is one, and deletes the job's branch and worktree.
    3. The reason is red CI → say approve can't merge until CI is green; offer rework or stop.
 
 ### 8. Ship
@@ -352,11 +346,7 @@ First, every run: step 11 (sync jobs waiting on a PR). Then:
      1. Note `merging`. `gh pr merge <prUrl> --squash`.
      2. Hook refusal containing "doesn't contain the latest" → back to 8.2.
      3. Any other refusal → step 7.3 with the reason.
-     4. Merged:
-        - `git -C <WS> push origin --delete <BRANCH>`
-        - stage `merged`, `mergedAt` now, note `merged into <BASE>`
-        - `git -C <ROOT> worktree remove --force <WS>`
-        - `git -C <ROOT> branch -D <BRANCH>`
+     4. Merged → stage `merged`, `mergedAt` now, note `merged into <BASE>`, then step 12.
    - Otherwise: stage `pr`, `waiting: merge`, note `PR ready: <prUrl>`. Print: "PR ready: <prUrl>. Merge it on GitHub, or run /ai-factory:job approve <job-id>."
 9. End: print three lines: the outcome, the review rounds, and the PR URL or the reason. Merged → add a fourth: "Run git pull on <BASE> in your checkout to get the merge."
 
@@ -376,16 +366,39 @@ First, every run: step 11 (sync jobs waiting on a PR). Then:
 3. `FIX: BLOCKED` → step 7.3 with its Summary.
 4. `FIX: DONE` → step 5 with N+1 and reason "ci fix <ciFixes>": a CI-fix round. Then step 6, CI-fix round.
 
-### 11. Sync jobs waiting on a PR
+### 11. Sync and clean up
 
-A PR merged or closed on GitHub doesn't update the job. Skip this step when a job with this `sessionId` has a stage other than `merged`, `stopped` or `pr`: the hooks would refuse the cleanup. Otherwise, for each `<ROOT>/.ai-factory/data/jobs/*/status.json` with stage `pr` and a `prUrl`:
+Skip this step when a job with this `sessionId` has a stage other than `merged`, `stopped` or `pr`.
 
-1. `gh pr view <prUrl> --json state,mergedAt`.
-2. `OPEN`, or the command fails → leave the job.
-3. `MERGED` → stage `merged`, `waiting: null`, `mergedAt` from the output, note `merged on GitHub`.
-4. `CLOSED` → stage `stopped`, `waiting: null`, note `PR closed on GitHub`. Edit its backlog line `- [x] <item> → <job-id>` back to `- [ ] <item>`.
-5. Merged or closed, clean up. A failing command here is fine: it was already done.
-   - `git -C <WS> push origin --delete <BRANCH>`
-   - `git -C <ROOT> worktree remove --force <WS>`
-   - `git -C <ROOT> branch -D <BRANCH>`
-6. Print one line per changed job: `<job-id>: <merged|closed> on GitHub`.
+1. For each `<ROOT>/.ai-factory/data/jobs/*/status.json` with stage `pr` and a `prUrl`:
+   1. `gh pr view <prUrl> --json state,mergedAt`.
+   2. `OPEN`, or the command fails → leave the job.
+   3. `MERGED` → stage `merged`, `waiting: null`, `mergedAt` from the output, note `merged on GitHub`, then step 12.
+   4. `CLOSED` → step 13 with "PR closed on GitHub".
+   5. Print one line: `<job-id>: <merged|closed> on GitHub`.
+2. For each job with stage `merged` or `stopped` whose WS still exists (Glob `<WS>/*` finds files) → step 12.
+
+### 12. Clean up (job J)
+
+Only for a job whose stage is `merged` or `stopped`, or before its `status.json` exists. A failing command here is fine: it was already done.
+
+1. `git -C <ROOT> push origin --delete <BRANCH>`
+2. `git -C <ROOT> worktree remove --force <WS>`
+3. `git -C <ROOT> branch -D <BRANCH>`
+4. `git -C <ROOT> worktree prune`
+
+### 13. Stop (reason R)
+
+1. Stage `stopped`, `waiting: null`, note R.
+2. Backlog items: edit the line `- [x] <item> → <job-id>` back to `- [ ] <item>`.
+3. `prUrl` set and `gh pr view <prUrl> --json state` says `OPEN` → `gh pr close <prUrl> --comment "Stopped by AI Factory: <R>"`.
+4. Step 12. Print "<job-id>: stopped (<R>)" and stop.
+
+### 14. Clean
+
+1. A job with this `sessionId` has a stage other than `merged`, `stopped` or `pr` → say "finish or stop that job first" and stop.
+2. `git -C <ROOT> worktree list --porcelain`. A worktree under WORKTREES is left over when no job folder has its name, or that job's stage is `merged` or `stopped`.
+3. Leftovers → list them. AskUserQuestion: remove them and their `factory/` branches / keep. Remove → for each: `git -C <ROOT> worktree remove --force <path>`, then `git -C <ROOT> branch -D factory/<name>` (a failure is fine).
+4. `git -C <ROOT> worktree prune`.
+5. Jobs with a stage other than `merged`, `stopped` or `pr` and `updatedAt` older than 3 days → list them: "looks abandoned: /ai-factory:job stop <job-id>". Don't change them.
+6. Print what was removed and what was kept.

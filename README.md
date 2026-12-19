@@ -56,8 +56,10 @@ Setup adds only configuration and job data:
 | `CLAUDE.md`                                    | yes       | a short AI Factory block                       |
 
 Code changes never happen in your checkout. Each job gets its own git worktree in
-`~/.ai-factory/worktrees/<owner>-<repo>/<job-id>/`, on branch `factory/<job-id>`, and is
-removed after the merge.
+`~/.ai-factory/worktrees/<owner>-<repo>/<job-id>/`, on branch `factory/<job-id>`. The
+worktree and branch are removed when the job is merged (also when you merge the PR on
+GitHub) or stopped. `/ai-factory:job clean` removes any that are left over. Job records in
+`.ai-factory/data/` stay, for the dashboard.
 
 ## Joining a repo that already uses it
 
@@ -96,6 +98,8 @@ the defaults, so you only answer what's new.
 | `/ai-factory:job rework <job-id> <note>` | Send a job back to the builder with your note        |
 | `/ai-factory:job resume <job-id>`        | Continue a job in this session                       |
 | `/ai-factory:job fix-ci <job-id>`        | Fix red CI on a job's PR                             |
+| `/ai-factory:job stop <job-id>`          | Stop a job: close its PR, remove its worktree and branch |
+| `/ai-factory:job clean`                  | Remove leftover worktrees; list jobs that look abandoned |
 | `/ai-factory:job status`                 | Table of all jobs                                    |
 | `/ai-factory:job board`                  | Open the dashboard                                   |
 
