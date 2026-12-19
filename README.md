@@ -13,7 +13,7 @@ You need [Claude Code](https://claude.com/claude-code), Node 22.5 or later, git,
 
 1. In Claude Code, inside your repo, install the plugin:
    ```text
-   /plugin marketplace add DTarkh/ai-factory
+   /plugin marketplace add DTarkh/ai-dev-factory-v2
    /plugin install ai-factory@ai-factory
    ```
 2. Set it up. It learns your repo, asks a few questions, writes its config and checks
