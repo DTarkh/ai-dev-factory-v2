@@ -149,6 +149,8 @@ Ask with AskUserQuestion. Append the answer to `JOB/human-notes.md` under `## <c
 
 ### 0. Arguments
 
+First, every run: step 11 (sync jobs waiting on a PR). Then:
+
 1. `status`: Glob `<ROOT>/.ai-factory/data/jobs/*/status.json` and read each. Print a table: id, stage (plus waiting), round, review, PR, note. Stop.
 2. `board`: run `cd <ROOT> && node "${CLAUDE_PLUGIN_ROOT}/dashboard/serve.mjs" start`. Print the URL it prints. Stop.
 3. CONFIG missing → invoke the skill `ai-factory:setup`, then continue.
@@ -372,3 +374,17 @@ Ask with AskUserQuestion. Append the answer to `JOB/human-notes.md` under `## <c
 2. `ciFixes` + 1. Stage `build`, `waiting: null`, note `CI fix <ciFixes>`. Spawn `ai-factory:fixer`: "Fix CI. Attempt <ciFixes>."
 3. `FIX: BLOCKED` → step 7.3 with its Summary.
 4. `FIX: DONE` → step 5 with N+1 and reason "ci fix <ciFixes>": a CI-fix round. Then step 6, CI-fix round.
+
+### 11. Sync jobs waiting on a PR
+
+A PR merged or closed on GitHub doesn't update the job. Skip this step when a job with this `sessionId` has a stage other than `merged`, `stopped` or `pr`: the hooks would refuse the cleanup. Otherwise, for each `<ROOT>/.ai-factory/data/jobs/*/status.json` with stage `pr` and a `prUrl`:
+
+1. `gh pr view <prUrl> --json state,mergedAt`.
+2. `OPEN`, or the command fails → leave the job.
+3. `MERGED` → stage `merged`, `waiting: null`, `mergedAt` from the output, note `merged on GitHub`.
+4. `CLOSED` → stage `stopped`, `waiting: null`, note `PR closed on GitHub`. Edit its backlog line `- [x] <item> → <job-id>` back to `- [ ] <item>`.
+5. Merged or closed, clean up. A failing command here is fine: it was already done.
+   - `git -C <WS> push origin --delete <BRANCH>`
+   - `git -C <ROOT> worktree remove --force <WS>`
+   - `git -C <ROOT> branch -D <BRANCH>`
+6. Print one line per changed job: `<job-id>: <merged|closed> on GitHub`.

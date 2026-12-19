@@ -226,8 +226,9 @@ Claude Code's sandbox (macOS, Linux and WSL2), which the OS enforces:
 - **No escape:** a blocked command is never retried outside the sandbox. The job stops
   and tells you what to allow.
 
-`gh` and git's fetch and push run outside the sandbox, because they need your GitHub login.
-The hooks still limit them to the orchestrator and the job's branch. The settings go in
+A few commands run outside the sandbox: `gh` and git's fetch and push, which need your GitHub
+login, and git's worktree and branch cleanup, which write to your checkout's `.git` folder.
+The hooks still limit them to the orchestrator and the job's own branch and worktree. The settings go in
 `.claude/settings.local.json`; rerun `/ai-factory:setup` to change them.
 
 ## Roadmap

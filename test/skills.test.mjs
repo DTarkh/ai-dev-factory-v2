@@ -53,6 +53,7 @@ test("job skill: user-invoked, uses the agents and intent refine, no diagrams", 
   ])
     assert.ok(text.includes(field), field);
   assert.match(text, /rev-list --count origin\/<BASE>\.\.<BASE>/);
+  assert.match(text, /gh pr view <prUrl> --json state,mergedAt/);
   assert.doesNotMatch(text, /node scripts\/|workspaces\/|board\.json/);
   for (const pattern of HUMAN_ONLY) assert.doesNotMatch(text, pattern);
 });
@@ -72,7 +73,12 @@ test("setup skill: invocable by the model, writes every file, no diagrams", () =
     assert.ok(text.includes(file), file);
   }
   assert.ok(text.includes('"format"'));
-  for (const key of ['"sandbox"', "allowUnsandboxedCommands", "allowedDomains"])
+  for (const key of [
+    '"sandbox"',
+    "allowUnsandboxedCommands",
+    "allowedDomains",
+    "git -C * worktree *",
+  ])
     assert.ok(text.includes(key), key);
   for (const pattern of HUMAN_ONLY) assert.doesNotMatch(text, pattern);
 });

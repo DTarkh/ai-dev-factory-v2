@@ -150,12 +150,12 @@ Show each file's new content, or the change for existing files. Ask "Write these
        "enabled": true,
        "autoAllowBashIfSandboxed": true,
        "allowUnsandboxedCommands": false,
-       "excludedCommands": ["gh *", "git -C * fetch *", "git -C * push *"],
+       "excludedCommands": ["gh *", "git -C * fetch *", "git -C * push *", "git -C * worktree *", "git -C * branch -D *"],
        "filesystem": { "allowWrite": ["<WORKTREES>", "<each CACHES entry>"] },
        "network": { "allowedDomains": ["<each HOSTS entry>"] }
      }
      ```
-     `gh` and git's fetch and push run outside the sandbox: they need the user's GitHub credentials. The hooks still limit them to the orchestrator and the job's branch.
+     These run outside the sandbox. `gh`, fetch and push need the user's GitHub credentials. `worktree add|remove` and `branch -D` write the checkout's `.git/config` and `.git/worktrees/`, which the sandbox protects. The hooks still limit all of them to the orchestrator and the job's branch and worktree.
    - Sandbox on, browser review on, and macOS: the dev server must listen on localhost, and `sandbox.network.allowLocalBinding` is read only from the user's settings. Show the change to `~/.claude/settings.json` (`"sandbox": {"network": {"allowLocalBinding": true}}`, merged with what is there) and ask separately. No → browser review off.
 4. `.gitignore`: add `.ai-factory/data/` if missing.
 5. `CLAUDE.md`: add, or replace, the block between `<!-- ai-factory:start -->` and `<!-- ai-factory:end -->`:
