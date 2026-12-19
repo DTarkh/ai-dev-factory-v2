@@ -1,6 +1,6 @@
 ---
 name: job
-description: AI Factory orchestrator. Runs one job in this session: task check, spec, build, gate, review, approval, PR, CI, merge.
+description: AI Factory orchestrator. Runs one job in this session: task check, spec, acceptance tests, build, gate, review, approval, PR, CI, merge.
 argument-hint: <task id | "task text"> | next | approve <job-id> | rework <job-id> <note> | resume <job-id> | fix-ci <job-id> | status | board
 disable-model-invocation: true
 ---
@@ -19,7 +19,7 @@ You orchestrate one job. You run commands, write job files and spawn agents. You
 - JOB: `<ROOT>/.ai-factory/data/jobs/<job-id>`
 - WS: `<WORKTREES>/<job-id>` (absolute)
 - BRANCH: `factory/<job-id>`. BASE: `CONFIG.baseBranch`. REPO: `CONFIG.repo`.
-- LIMITS: `CONFIG.limits`. Defaults: `gateFails` 3, `reviewRounds` 2, `ciFixes` 3, `autoReworks` 2.
+- LIMITS: `CONFIG.limits`. Defaults: `gateFails` 3, `reviewRounds` 2, `ciFixes` 3, `autoReworks` 2, `testDisputes` 2.
 
 ## Command rules
 
@@ -42,6 +42,8 @@ You orchestrate one job. You run commands, write job files and spawn agents. You
 | `status.json`                 | you                                            | —                                               |
 | `human-notes.md`              | you: the human's words under `## <checkpoint>` | —                                               |
 | `spec.md`                     | spec-writer                                    | `SPEC: READY` or `SPEC: QUESTIONS`              |
+| `tests.md`                    | test-writer                                    | `TESTS: READY` or `TESTS: BLOCKED`              |
+| `tests-red.md`                | you                                            | `RED: CONFIRMED`, `RED: MISSING` or `RED: NONE` |
 | `build.md`                    | builder (`## Round N`)                         | `BUILD: DONE` or `BUILD: BLOCKED`               |
 | `round-N/checks.md`           | you                                            | `GATE: PASS` or `GATE: FAIL`                    |
 | `round-N/review.md`           | reviewer                                       | `VERDICT: PASS` or `VERDICT: CHANGES`           |
@@ -75,6 +77,9 @@ Agent files have `## Summary` after line 1. Decide from line 1. Read the Summary
   "risk": null,
   "surfaces": [],
   "reviewerModel": null,
+  "lockedTests": [],
+  "testsCommit": null,
+  "testDisputes": 0,
   "round": 0,
   "gateFails": 0,
   "reviews": {},
@@ -93,7 +98,7 @@ Agent files have `## Summary` after line 1. Decide from line 1. Read the Summary
 
 Values:
 
-- `stage`: `intake`, `spec`, `build`, `gate`, `review`, `decision`, `ship`, `needs-human`, `pr`, `merged`, `stopped`
+- `stage`: `intake`, `spec`, `tests`, `build`, `gate`, `review`, `decision`, `ship`, `needs-human`, `pr`, `merged`, `stopped`
 - `waiting`: `null`, `spec-approval`, `escalation` or `merge`
 - `intake`: `ready` or `refined`
 - `reviews`: `{"reviewer": "pending" | "PASS" | "CHANGES"}`
@@ -128,10 +133,11 @@ BROWSER: <yes if CONFIG.review.browser, else no>
 
 ## Agents
 
-- `subagent_type`: `ai-factory:spec-writer`, `ai-factory:builder`, `ai-factory:reviewer`, `ai-factory:approver`, `ai-factory:fixer`.
+- `subagent_type`: `ai-factory:spec-writer`, `ai-factory:test-writer`, `ai-factory:builder`, `ai-factory:reviewer`, `ai-factory:approver`, `ai-factory:fixer`.
 - Prompt: the job id, JOB, WS, the round or attempt number, and the step's instruction. Nothing else.
 - Builder: spawn once. Save the agent id the Agent tool returns as `builderAgentId`. For later rounds, resume it with SendMessage to `builderAgentId` (load SendMessage with ToolSearch `select:SendMessage` first) and wait for its reply. Resume fails → spawn a new builder, save its id, and tell it to read `JOB/build.md` first.
 - Reviewer: a new spawn every round, with `model` = `reviewerModel`.
+- Any builder reply whose latest build.md section says `BUILD: BLOCKED` and has `### Test disputes` → step 3b, before anything else.
 
 ## Checkpoints
 
@@ -217,7 +223,29 @@ Ask with AskUserQuestion. Append the answer to `JOB/human-notes.md` under `## <c
      3. Options: approve / change (with notes) / stop.
         - change → append the notes. Spawn the spec-writer: "Read JOB/human-notes.md and revise spec.md." Then repeat 3.2–3.4.
         - stop → stage `stopped`, `waiting: null`. Edit the backlog line back to `- [ ] <item>`. Stop.
-5. `waiting: null` → step 4.
+5. `waiting: null` → step 3a.
+
+### 3a. Acceptance tests
+
+1. The spec's `## Tests to add or update` lists no path → write `JOB/tests-red.md`: `RED: NONE` and "no tests in the spec" → step 4.
+2. Stage `tests`, note `writing acceptance tests`. Spawn `ai-factory:test-writer`: "Write the acceptance tests."
+3. `TESTS: BLOCKED` → step 7.3 with its Summary as the reason.
+4. Save the paths under the latest `## Locked` of `JOB/tests.md` as `lockedTests`. `git -C <WS> rev-parse HEAD` → `testsCommit`.
+5. Red check: for each check, `cd <WS> && <check>`. Write `JOB/tests-red.md`:
+   - line 1: `RED: CONFIRMED` if any check fails, `RED: MISSING` if all pass
+   - `## Summary`: one bullet per check (`pass` or `FAIL`), plus `commit <testsCommit>`
+   - `## Failures`: each failing check's command and the last 60 lines of output
+6. `RED: MISSING`, first time → spawn the test-writer: "Retry: the checks pass with your tests and no implementation. Read JOB/tests-red.md and make the tests fail until the spec is built." Then 3–6 again. Second time → step 7.3 with "the acceptance tests pass before the build".
+7. `RED: CONFIRMED` → step 4.
+
+### 3b. Test dispute
+
+1. `testDisputes` at `LIMITS.testDisputes` → step 7.3 with the disputes as the reason.
+2. `testDisputes` + 1. Stage `tests`, note `test dispute <testDisputes>`. Spawn `ai-factory:test-writer`: "Resolve the test disputes in the latest section of JOB/build.md. Dispute <testDisputes>."
+3. `TESTS: BLOCKED` → step 7.3 with its Summary.
+4. Update `lockedTests` from the latest `## Locked`, and `testsCommit` from `git -C <WS> rev-parse HEAD`.
+5. Stage `build`. Resume the builder: "The test-writer answered your test disputes in JOB/tests.md. Continue the round and add a section to build.md."
+6. Go back to the step that resumed or spawned the builder, and act on its new reply.
 
 ### 4. Build
 
@@ -266,6 +294,7 @@ Ask with AskUserQuestion. Append the answer to `JOB/human-notes.md` under `## <c
    1. Stage `needs-human`, `waiting: escalation`, note = the reason.
    2. Checkpoint `escalation`. Show the reason and the open findings. Options:
       - approve → append `## approve` with the human's words → step 8
+      - only when the reason is a refused test, config or suppression change: allow test changes (with notes) → append `## allow-test-changes` with the human's words → step 9 with the notes
       - rework (with notes) → step 9
       - stop → stage `stopped`, `waiting: null`; stop
    3. The reason is red CI → say approve can't merge until CI is green; offer rework or stop.

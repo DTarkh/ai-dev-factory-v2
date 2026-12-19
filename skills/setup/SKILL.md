@@ -117,7 +117,8 @@ Show each file's new content, or the change for existing files. Ask "Write these
        "gateFails": 3,
        "reviewRounds": 2,
        "ciFixes": 3,
-       "autoReworks": 2
+       "autoReworks": 2,
+       "testDisputes": 2
      }
    }
    ```

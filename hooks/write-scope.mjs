@@ -8,6 +8,8 @@ import {
   isInside,
   readInput,
   realPath,
+  specPaths,
+  TEST_FILE,
 } from "./lib.mjs";
 
 const input = readInput();
@@ -22,8 +24,16 @@ const jobFile = isInside(path, job.dir)
   ? relative(realPath(job.dir), path)
   : null;
 const inWorktree = job.workspace ? isInside(path, job.workspace) : false;
+const wsFile = inWorktree ? relative(realPath(job.workspace), path) : null;
+const lockedTest = (job.status.lockedTests ?? []).includes(wsFile);
 const agent = agentName(input);
-const AGENT_FILES = ["spec.md", "build.md", "ci-fix.md", "decision.md"];
+const AGENT_FILES = [
+  "spec.md",
+  "tests.md",
+  "build.md",
+  "ci-fix.md",
+  "decision.md",
+];
 const isReview = (file) => /^round-\d+\/review\.md$/.test(file ?? "");
 
 function only(allowed, description) {
@@ -50,16 +60,25 @@ switch (agent) {
   case "spec-writer":
     only(jobFile === "spec.md", "JOB/spec.md");
     break;
+  case "test-writer":
+    only(
+      jobFile === "tests.md" ||
+        (inWorktree &&
+          (TEST_FILE.test(wsFile) ||
+            specPaths(job.dir, ["Tests to add or update"]).has(wsFile))),
+      "test files in the worktree and JOB/tests.md",
+    );
+    break;
   case "builder":
     only(
-      jobFile === "build.md" || inWorktree,
-      "files in the worktree and JOB/build.md",
+      jobFile === "build.md" || (inWorktree && !lockedTest),
+      "files in the worktree that aren't locked acceptance tests, and JOB/build.md",
     );
     break;
   case "fixer":
     only(
-      jobFile === "ci-fix.md" || inWorktree,
-      "files in the worktree and JOB/ci-fix.md",
+      jobFile === "ci-fix.md" || (inWorktree && !lockedTest),
+      "files in the worktree that aren't locked acceptance tests, and JOB/ci-fix.md",
     );
     break;
   case "reviewer":

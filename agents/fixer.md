@@ -29,7 +29,7 @@ The code passed the local checks and the review, then failed in CI. Look for wha
    - path case (CI runs on Linux)
    - flaky timing
 3. Reproduce it locally when possible.
-4. Make the smallest change that removes the cause. Never delete, skip or weaken a test. Never loosen config. Never change `.github/` or other CI config. If the real fix needs any of these, or a dependency, or is out of scope: `FIX: BLOCKED`.
+4. Make the smallest change that removes the cause. Never delete, skip or weaken a test, and never change the locked tests listed in `JOB/tests.md`. Never loosen config or add suppressions. Never change `.github/` or other CI config. The hooks refuse such a commit. If the real fix needs any of these, or a dependency, or is out of scope: `FIX: BLOCKED`.
 5. FORMAT on the changed files, then every CHECK (`cd <WS> && <check>`). All pass.
 6. `git -C <WS> add <each changed path>`, then `git -C <WS> commit -m "fix: <summary>"`. Never push. `git -C <WS> status --porcelain` prints nothing.
 7. Write `JOB/ci-fix.md`. Attempt 1: create it. Later attempts: append a section.

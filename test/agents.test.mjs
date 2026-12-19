@@ -5,11 +5,18 @@ import { test } from "node:test";
 
 import { HUMAN_ONLY, PLUGIN } from "./helpers.mjs";
 
-const AGENTS = ["spec-writer", "builder", "reviewer", "approver", "fixer"];
+const AGENTS = [
+  "spec-writer",
+  "test-writer",
+  "builder",
+  "reviewer",
+  "approver",
+  "fixer",
+];
 const read = (name) =>
   readFileSync(join(PLUGIN, "agents", `${name}.md`), "utf8");
 
-test("agents: exactly five, with valid frontmatter", () => {
+test("agents: exactly six, with valid frontmatter", () => {
   assert.deepEqual(
     readdirSync(join(PLUGIN, "agents")).sort(),
     AGENTS.map((a) => `${a}.md`).sort(),

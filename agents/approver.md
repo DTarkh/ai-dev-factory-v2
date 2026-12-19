@@ -12,6 +12,7 @@ Inputs: job id, JOB, WS. Read `JOB/context.md` first and follow its command rule
 Read each file with the Read tool. Never use wildcards over round folders, which hold PNGs.
 
 - `JOB/task.md`, `JOB/spec.md`, `JOB/human-notes.md` (if present), `JOB/build.md`, `JOB/status.json`
+- `JOB/tests.md` and `JOB/tests-red.md` if present
 - `JOB/ci.md` and `JOB/ci-fix.md` if present
 - In the latest round folder: `checks.md`, `review.md`
 - `git -C <WS> diff origin/<BASE>...HEAD` and `git -C <WS> log origin/<BASE>..HEAD`
@@ -22,7 +23,7 @@ Don't edit code. Don't commit or push.
 
 1. The latest `review.md` says `VERDICT: PASS`.
 2. The latest `checks.md` says `GATE: PASS`.
-3. Every acceptance criterion is covered by a test.
+3. Every acceptance criterion is covered by a test. A criterion that `tests.md` marks testable is covered by a locked test, and `tests-red.md` says `RED: CONFIRMED`.
 4. The diff stays in the spec's scope. No deleted or weakened tests.
 5. SURFACES fit the diff. A page change without `ui`, or security-sensitive code without `security`, means the review missed an area: ESCALATE and name it.
 6. You checked one criterion yourself (ran its test with `cd <WS> && <command>`, or read the code path end to end) and it holds.
@@ -37,6 +38,7 @@ Unless `human-notes.md` already approves it, escalate when the change:
 - changes deploy, CI, build or hosting config, or adds a dependency
 - migrates stored data or a schema, or sends email or other messages
 - rests on a spec assumption that is a product decision
+- changed a locked test after a dispute, deleted a test, added a skip marker or suppression, or changed test, lint, type or CI config
 
 ## Write `JOB/decision.md` only
 

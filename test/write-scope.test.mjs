@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
@@ -66,4 +67,26 @@ test("a session that doesn't own the job is not guarded", () => {
     encoding: "utf8",
   });
   assert.equal(r.status, 0);
+});
+
+test("locked acceptance tests: only the test-writer writes them", () => {
+  const { root, ws, dir } = project({ lockedTests: ["test/a.test.js"] });
+  writeFileSync(
+    join(dir, "spec.md"),
+    "SPEC: READY\n\n## Tests to add or update\n\n- `fixtures/a.json`: data\n",
+  );
+  const cases = [
+    ["ai-factory:builder", join(ws, "test", "a.test.js"), 2],
+    ["ai-factory:fixer", join(ws, "test", "a.test.js"), 2],
+    ["ai-factory:builder", join(ws, "test", "b.test.js"), 0],
+    ["ai-factory:test-writer", join(ws, "test", "a.test.js"), 0],
+    ["ai-factory:test-writer", join(ws, "fixtures", "a.json"), 0],
+    ["ai-factory:test-writer", join(dir, "tests.md"), 0],
+    ["ai-factory:test-writer", join(ws, "src", "a.js"), 2],
+    ["ai-factory:builder", join(dir, "tests.md"), 2],
+  ];
+  for (const [agent, path, code] of cases)
+    assert.equal(write(root, agent, path), code, `${agent} → ${path}`);
+  assert.equal(write(root, undefined, join(dir, "tests.md")), 2);
+  assert.equal(write(root, undefined, join(dir, "tests-red.md")), 0);
 });

@@ -7,8 +7,10 @@ import {
   agentName,
   allow,
   block,
+  humanAllowsTestChanges,
   readInput,
   realPath,
+  testIntegrity,
 } from "./lib.mjs";
 
 const input = readInput();
@@ -22,6 +24,10 @@ const ws = job.workspace;
 const base = status.baseBranch || config.baseBranch;
 const branch = status.branch;
 const READ_ONLY = ["spec-writer", "reviewer", "approver"];
+const CODE_WRITERS = ["builder", "fixer", "test-writer"];
+const locked = status.lockedTests ?? [];
+const ESCAPE =
+  "Undo it and fix the cause instead. If the change is truly needed, commit the rest and write BLOCKED in your report with the reason: a human decides.";
 
 const GIT_C = /\bgit\s+-C\s+("[^"]*"|'[^']*'|\S+)/g;
 const gitDirs = [...command.matchAll(GIT_C)].map((m) =>
@@ -57,6 +63,17 @@ if (changesGit) {
     block(`${agent} is read-only: no git changes`);
 }
 
+if (agent && CODE_WRITERS.includes(agent) && has(/\bgit\s+commit\b/)) {
+  const all = has(/\bgit\s+commit\b.*\s(-[a-zA-Z]*a[a-zA-Z]*|--all)(\s|$)/);
+  const problems = testIntegrity(
+    job,
+    all ? ["HEAD"] : ["--cached"],
+    agent === "test-writer" ? [] : locked,
+  );
+  if (problems.length)
+    block(`commit refused: it ${problems.join("; it ")}. ${ESCAPE}`);
+}
+
 if (has(/\bgit\s+push\b/)) {
   if (agent) block(`${agent} doesn't push; the orchestrator pushes`);
   if (has(/\s(--force(-with-lease)?|-f|--mirror)(\s|=|$)/) || has(/\s\+\S/))
@@ -89,6 +106,23 @@ if (/\bgh\s+pr\s+merge\b/.test(command)) {
   }
   if (run("git", ["fetch", "--quiet", "origin", base]).status !== 0)
     block(`could not fetch origin/${base}`);
+  const problems = testIntegrity(job, [`origin/${base}...HEAD`]);
+  if (status.testsCommit && locked.length && !humanAllowsTestChanges(job.dir)) {
+    const touched = run("git", [
+      "log",
+      "--no-merges",
+      "--format=%h",
+      `${status.testsCommit}..HEAD`,
+      "--",
+      ...locked,
+    ]).stdout.trim();
+    if (touched)
+      problems.push(`changes locked acceptance tests in ${touched.split("\n").join(", ")}`);
+  }
+  if (problems.length)
+    block(
+      `the branch ${problems.join("; it ")}. A human must allow it (## allow-test-changes in human-notes.md) or it must be reworked`,
+    );
   if (run("git", ["status", "--porcelain"]).stdout.trim())
     block("uncommitted changes in the worktree: commit or discard them");
   if (

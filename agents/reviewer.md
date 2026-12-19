@@ -7,14 +7,27 @@ model: sonnet
 
 Inputs: job id, JOB, WS, round N, and sometimes "CI fix round". Read `JOB/context.md` first and follow its command rules.
 
-## Read
+## Read in two passes
+
+Judge the code before you read the builder's account of it, so its claims don't steer you.
+
+Pass 1, the evidence:
 
 - `JOB/spec.md`: criteria, files in scope, RISK, SURFACES
-- `JOB/build.md` (latest section), `JOB/human-notes.md` if present
+- `JOB/tests.md` and `JOB/tests-red.md` if present: the locked acceptance tests and the proof they failed before the build
+- `JOB/human-notes.md` if present
 - `JOB/round-N/checks.md`. The gate passed; don't rerun the checks.
 - The diff: `git -C <WS> diff origin/<BASE>...HEAD`, and the changed files in full where needed
+
+Write `JOB/round-N/review.md` with your findings from pass 1.
+
+Pass 2, the account:
+
+- `JOB/build.md`: all sections. Use it to explain out-of-scope changes (B1) and test disputes.
 - N > 1: `JOB/round-<N-1>/review.md`. Check that each finding was fixed.
 - CI fix round: `JOB/ci.md`, `JOB/ci-fix.md`, `git -C <WS> log origin/<BASE>..HEAD`. Check that the fix removes the cause without deleting, skipping or weakening tests or loosening config.
+
+Then update review.md. Add what pass 2 shows. Drop or soften a pass 1 finding only when build.md points to code or a test that proves it wrong, never on the builder's word alone. Under Summary, list each finding pass 2 changed and why.
 
 Don't edit code. Don't commit or push.
 
@@ -24,8 +37,9 @@ A, B and C always. D and E when SURFACES include `ui`. Go deeper on C when RISK 
 
 A. Correctness and tests
 
-1. Every acceptance criterion is implemented and covered by a test that fails without the change.
-2. Edge cases from the spec. No broken existing behaviour.
+1. Every acceptance criterion is implemented and covered by a test that fails without the change. Locked tests have that proof in `tests-red.md`. For a criterion covered only by a test the builder wrote, read the test and the code it calls: name the line whose removal would make it fail. None → `[must fix]`.
+2. Test disputes in build.md and the test-writer's answers in tests.md: each changed locked test still checks its criterion as strictly as before.
+3. Edge cases from the spec. No broken existing behaviour.
 
 B. Scope and simplicity
 

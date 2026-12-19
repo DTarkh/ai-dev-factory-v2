@@ -1,9 +1,9 @@
 # AI Factory
 
 A Claude Code plugin that turns tasks into reviewed pull requests. It checks each task
-with you before any work starts. Then a spec writer, a builder, a reviewer and an
-approver work on it in its own git worktree. Your checks and CI are the gates, and you
-approve the merge.
+with you before any work starts. Then a spec writer, a test writer, a builder, a reviewer
+and an approver work on it in its own git worktree. Your checks and CI are the gates, and
+you approve the merge.
 
 ## Quick start
 
@@ -80,6 +80,29 @@ teammate:
 
 One job runs per Claude Code session. Open more sessions to run jobs in parallel.
 
+## Why a factory, not one agent
+
+Giving a task to one agent is fast, but it puts every role in one place. The same agent
+decides what "done" means, writes the code, writes the tests that check the code, reviews
+its own work and says it's finished. Adding more agents doesn't fix that on its own: the
+same model reviewing its own output tends to miss the same things. The factory's
+advantage is structure, and the parts that matter are enforced by code, not by prompts.
+
+| Risk                               | One agent                                    | AI Factory                                                                                                                   |
+| ---------------------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Builds the wrong thing             | Guesses at open product questions            | Open decisions are settled with you before any code; you approve the spec                                                    |
+| Grades its own homework            | Writes the code and the tests that check it  | A separate test writer writes the acceptance tests first; they must fail before the build, and hooks lock them from the builder |
+| Weakens tests to get green         | Can skip, delete or loosen tests and config  | Hooks refuse commits that delete tests, add `skip`/`only`, add suppressions or touch check config the spec doesn't name       |
+| "Tests pass" is a claim            | Reports its own results                      | The orchestrator runs your checks as the gate; CI must be green before the merge                                             |
+| Anchored review                    | Reviews what it remembers writing            | A fresh reviewer each round judges spec and diff first, then reads the builder's account                                     |
+| One actor holds every permission   | Can write, approve, push and merge           | Separation of duties: each agent writes only its own file; only the orchestrator pushes; a code-enforced merge gate         |
+| Prompt injection from issues or CI logs | Can steer an agent that has full access | A hijacked agent still can't push, merge, force-push, read `.env` or write outside its scope                               |
+| Loops or gives up quietly          | No limits                                    | Limits on every retry loop, then it escalates to you with a specific question                                                |
+| "Trust me"                         | A chat transcript                            | Every handoff is a file in the job folder and every round is posted on the PR. An audit log and evals are on the roadmap     |
+
+It costs more tokens per task than one agent, and it buys fewer wrong builds, tests that
+can't be gamed and actions that can't go out of bounds.
+
 ## Capabilities
 
 - **Works in any repo.** Setup recognises Node, Python, Go, Rust and Makefile projects:
@@ -88,6 +111,9 @@ One job runs per Claude Code session. Open more sessions to run jobs in parallel
   you the open product decisions in short rounds before any code is written.
 - **Spec before code.** Each task becomes a spec with acceptance criteria, risk and
   surfaces. You approve it, or it passes by your rule.
+- **Tests before code.** A test writer turns the criteria into tests and proves they fail.
+  The builder makes them pass but can't change them; it can dispute a wrong test, and the
+  test writer answers.
 - **One reviewer for everything.** Correctness and tests, scope, security, UX and
   accessibility, and visual design. It uses a real browser if you turn that on, and
   runs on a stronger model for risky changes.
@@ -96,21 +122,47 @@ One job runs per Claude Code session. Open more sessions to run jobs in parallel
 - **CI fixes.** When CI fails on the PR, a fixer agent finds and fixes the cause.
 - **Parallel jobs.** Each job has its own worktree, branch and ports.
 - **Guardrails.** Each agent writes only its own file. Agents can't push, force-push,
-  merge, or read `.env` files.
+  merge, or read `.env` files. Commits that delete or skip tests, add suppressions or
+  loosen check config are refused unless the spec or you allow it.
 - **Dashboard.** Jobs move across stages live, with each review round and every file
   an agent wrote.
 
 ## How it works
 
-```text
-task → task check (unclear → questions for you) → spec → you approve
-     → build → checks → review (changes → build again, max 2 rounds)
-     → approver → PR → CI (red → fixer) → you approve → merge
+```mermaid
+flowchart TD
+    T[Task] --> C{Task check}
+    C -- unclear --> I[Questions for you] --> C
+    C -- ready --> S[Spec writer: spec.md]
+    S --> SA{You approve the spec}
+    SA -- change --> S
+    SA -- approve --> TW[Test writer: acceptance tests]
+    TW --> R{Tests fail before the build?}
+    R -- no --> TW
+    R -- yes, tests locked --> B[Builder: code in the worktree]
+    B -- test dispute --> TW
+    B --> G{Gate: your checks}
+    G -- fail, max 3 --> B
+    G -- pass --> RV[Reviewer: fresh each round]
+    RV -- changes, max 2 rounds --> B
+    RV -- pass --> A{Approver}
+    A -- escalate --> H[You: approve, rework or stop]
+    H -- rework --> B
+    A -- approve --> P[Merge base, push, open PR]
+    H -- approve --> P
+    P --> CI{CI}
+    CI -- red, max 3 --> F[Fixer] --> G
+    CI -- green --> M{Merge gate}
+    M -- you approve, or auto-merge --> D[Merged]
 ```
+
+Hooks guard every step. They decide who may write which file, run which git command,
+push, or merge.
 
 | Agent       | Model                          | Writes                                                       |
 | ----------- | ------------------------------ | ------------------------------------------------------------ |
 | spec-writer | Opus                           | `spec.md`: acceptance criteria, files, tests, risk, surfaces |
+| test-writer | Opus                           | locked acceptance tests that fail before the build, `tests.md` |
 | builder     | Opus                           | code and tests on branch `factory/<job-id>`, `build.md`      |
 | reviewer    | Sonnet; Opus for risky changes | `round-N/review.md`                                          |
 | approver    | Opus                           | `decision.md`: approve or escalate, PR title and body        |
@@ -137,7 +189,7 @@ or edit the file.
 | `delivery.autoMerge`            | merge on green CI without asking                          | `false`              |
 | `ci.required`, `ci.waitMinutes` | wait for the PR's CI                                      | `true`, `10`         |
 | `review.browser`                | check UI changes in a browser                             | `false`              |
-| `limits`                        | gate failures, review rounds, CI fixes, automatic reworks | `3`, `2`, `3`, `2`   |
+| `limits`                        | gate failures, review rounds, CI fixes, automatic reworks, test disputes | `3`, `2`, `3`, `2`, `2` |
 
 ## Roadmap
 

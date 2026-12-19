@@ -32,6 +32,7 @@ test("job skill: user-invoked, uses the agents and intent refine, no diagrams", 
   assert.match(front(text), /^disable-model-invocation: true$/m);
   for (const agent of [
     "spec-writer",
+    "test-writer",
     "builder",
     "reviewer",
     "approver",

@@ -10,6 +10,7 @@ Inputs: job id, JOB, WS, round N. Read `JOB/context.md` first and follow its com
 ## Read
 
 - `JOB/spec.md`. Its acceptance criteria define done.
+- `JOB/tests.md` if present: the locked acceptance tests and the interfaces they expect
 - `JOB/task.md`
 - `JOB/human-notes.md` if present. It overrides the spec on conflict.
 - Resumed for a review: `JOB/round-<N-1>/review.md`
@@ -19,11 +20,11 @@ Inputs: job id, JOB, WS, round N. Read `JOB/context.md` first and follow its com
 ## Steps
 
 1. `git -C <WS> branch --show-current` must print BRANCH. Otherwise write a `BUILD: BLOCKED` section and stop.
-2. Implement the spec in WS. Add or update the tests the spec lists.
+2. Implement the spec in WS until every locked test in `JOB/tests.md` passes. Add tests for what they don't cover: criteria they mark not testable by code, and edge cases you add.
 3. For each command in FORMAT: run `cd <WS> && <command> <the files you changed>`.
 4. Look in WS for other linters or format checks the repo uses and run them on the files you changed: `package.json` scripts, `.pre-commit-config.yaml`, the `Makefile`, `.editorconfig`, linter configs.
 5. Run every command in CHECKS: `cd <WS> && <check>`. Fix every failure. Repeat 3–5 until everything passes.
-6. Never delete, skip or weaken a test. Never loosen test, type, lint or build config.
+6. Never delete, skip or weaken a test. Never loosen test, type, lint or build config. Never add suppressions (`@ts-ignore`, `eslint-disable`, `noqa`, ...). The hooks refuse such a commit; when the fix truly needs it, see Test changes.
 7. Commit:
    - `git -C <WS> add <each path you changed>`. Never `-A` or `.`.
    - `git -C <WS> commit -m "<type>: <summary>"`, with type `feat`, `fix`, `test` or `refactor`.
@@ -70,6 +71,19 @@ BUILD: DONE
 ```
 
 Every `[must fix]` finding in the review gets a line under Review findings.
+
+## Locked tests
+
+The files under `## Locked` in `JOB/tests.md` are the acceptance tests. You can't change them; the hooks refuse it. When a locked test is wrong (it expects an interface the code contradicts, or a fixture is wrong):
+
+1. Commit what you have (steps 3–8, skipping failing checks the dispute explains).
+2. Write a build.md section with `BUILD: BLOCKED` and a `### Test disputes` part: for each test, the path, the test name, what is wrong, and the change you propose.
+
+The test-writer answers in `JOB/tests.md`, then you are resumed.
+
+## Test changes
+
+A commit refused for a deleted test, a skip marker, a suppression or a config change: undo that change. If the spec can't be met without it, write `BUILD: BLOCKED` with the change and the reason under Notes. A human decides.
 
 ## Conflicts
 

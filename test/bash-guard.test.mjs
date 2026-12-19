@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 
-import { FAKE_BIN, hook, makeRepo, project, sh } from "./helpers.mjs";
+import { FAKE_BIN, hook, makeRepo, project, SESSION, sh } from "./helpers.mjs";
 
 const PR = "https://github.com/o/r/pull/7";
 const GREEN = JSON.stringify([{ name: "test", bucket: "pass" }]);
@@ -225,4 +225,123 @@ test("merge gate without CI runs the checks", () => {
     ).stderr,
     /checks must pass/,
   );
+});
+
+// Stages a change in the worktree and asks the guard about the commit.
+function commitBy(p, agent, files, { remove = [], flags = "" } = {}) {
+  for (const [path, content] of Object.entries(files)) {
+    mkdirSync(dirname(join(p.ws, path)), { recursive: true });
+    writeFileSync(join(p.ws, path), content);
+    sh(p.ws, "git", ["add", path]);
+  }
+  for (const path of remove) sh(p.ws, "git", ["rm", "-q", path]);
+  return hook("bash-guard", p.root, {
+    agent_type: agent,
+    tool_input: { command: `git -C ${p.ws} commit ${flags}-m "feat: x"` },
+  });
+}
+
+function withTests(extra = {}) {
+  const p = project(extra);
+  mkdirSync(join(p.ws, "test"), { recursive: true });
+  writeFileSync(join(p.ws, "test", "a.test.js"), "test('a', () => {});\n");
+  writeFileSync(join(p.ws, "test", "old.test.js"), "test('o', () => {});\n");
+  sh(p.ws, "git", ["add", "test"]);
+  sh(p.ws, "git", ["commit", "-qm", "test: a"]);
+  return p;
+}
+
+test("commit guard: locked tests, deleted tests, skips, suppressions, config", () => {
+  const cases = [
+    [{ "src/a.js": "export const a = 1;\n" }, {}, 0],
+    [{ "test/a.test.js": "test('a', () => { x(); });\n" }, {}, 2, /locked/],
+    [{}, { remove: ["test/old.test.js"] }, 2, /deletes test file/],
+    [{ "test/b.test.js": "test.skip('b', () => {});\n" }, {}, 2, /skip/],
+    [{ "test/b.test.js": "it.only('b', () => {});\n" }, {}, 2, /skip/],
+    [{ "src/b.ts": "// @ts-ignore\nconst b = 1;\n" }, {}, 2, /suppression/],
+    [{ "tsconfig.json": '{"strict": false}\n' }, {}, 2, /config/],
+    [{ ".github/workflows/ci.yml": "on: push\n" }, {}, 2, /config/],
+  ];
+  for (const [files, opts, code, reason] of cases) {
+    const p = withTests({ lockedTests: ["test/a.test.js"] });
+    const r = commitBy(p, "ai-factory:builder", files, opts);
+    assert.equal(r.status, code, JSON.stringify(files) + r.stderr);
+    if (reason) assert.match(r.stderr, reason);
+  }
+});
+
+test("commit guard: the spec or a human can allow it; the test-writer edits locked tests", () => {
+  let p = withTests();
+  writeFileSync(
+    join(p.dir, "spec.md"),
+    "SPEC: READY\n\n## Files to change\n\n- `tsconfig.json`: add a path alias\n- `test/old.test.js`: delete, feature removed\n",
+  );
+  assert.equal(
+    commitBy(
+      p,
+      "ai-factory:builder",
+      { "tsconfig.json": "{}\n" },
+      { remove: ["test/old.test.js"] },
+    ).status,
+    0,
+  );
+  p = withTests();
+  writeFileSync(join(p.dir, "human-notes.md"), "## allow-test-changes\nok\n");
+  assert.equal(
+    commitBy(p, "ai-factory:builder", { "test/b.test.js": "it.skip('b');\n" })
+      .status,
+    0,
+  );
+  p = withTests({ lockedTests: ["test/a.test.js"] });
+  assert.equal(
+    commitBy(p, "ai-factory:test-writer", { "test/a.test.js": "test('a2');\n" })
+      .status,
+    0,
+  );
+});
+
+test("commit guard: -a checks the working tree, not just the index", () => {
+  const p = withTests({ lockedTests: ["test/a.test.js"] });
+  writeFileSync(join(p.ws, "test", "a.test.js"), "test('weaker');\n");
+  assert.equal(
+    commitBy(p, "ai-factory:builder", {}, { flags: "-a " }).status,
+    2,
+  );
+  assert.equal(commitBy(p, "ai-factory:builder", {}).status, 0);
+});
+
+test("merge gate: refuses a branch that changed locked tests or weakened tests", () => {
+  const p = pushed();
+  approveByHuman(p.dir);
+  const testsCommit = sh(p.ws, "git", ["rev-parse", "HEAD"]);
+  writeFileSync(
+    join(p.dir, "status.json"),
+    JSON.stringify({
+      id: "j1",
+      sessionId: SESSION,
+      stage: "ship",
+      workspace: p.ws,
+      branch: "factory/j1",
+      baseBranch: "main",
+      prUrl: PR,
+      lockedTests: ["a.txt"],
+      testsCommit,
+    }),
+  );
+  writeFileSync(join(p.ws, "a.txt"), "changed\n");
+  sh(p.ws, "git", ["commit", "-qam", "fix: a"]);
+  sh(p.ws, "git", ["push", "-q"]);
+  const r = hook(
+    "bash-guard",
+    p.root,
+    { tool_input: { command: `gh pr merge ${PR} --squash` } },
+    env(GREEN),
+  );
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /locked acceptance tests/);
+  writeFileSync(
+    join(p.dir, "human-notes.md"),
+    "## approve\n\n## allow-test-changes\nok\n",
+  );
+  assert.equal(bash(p.root, undefined, `gh pr merge ${PR} --squash`, GREEN), 0);
 });

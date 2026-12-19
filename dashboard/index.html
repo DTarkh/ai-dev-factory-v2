@@ -334,6 +334,7 @@
   const COLUMNS = [
     { stage: 'intake', label: 'Task check', who: 'orchestrator', flow: true },
     { stage: 'spec', label: 'Spec', who: 'spec-writer · opus', flow: true },
+    { stage: 'tests', label: 'Tests', who: 'test-writer · opus', flow: true },
     { stage: 'build', label: 'Build', who: 'builder · opus', flow: true },
     { stage: 'gate', label: 'Gate', who: 'checks · script', flow: true },
     { stage: 'review', label: 'Review', who: 'routed by risk', flow: true },
@@ -345,7 +346,7 @@
     // PR ready, waiting for your merge (delivery.autoMerge off); shown only when there are some.
     { stage: 'pr', label: 'PR open', who: 'merge on GitHub', cls: 'merged-col', onlyIfUsed: true },
   ];
-  const LIVE = new Set(['intake', 'spec', 'build', 'gate', 'review', 'decision', 'ship']);
+  const LIVE = new Set(['intake', 'spec', 'tests', 'build', 'gate', 'review', 'decision', 'ship']);
   const FINAL = new Set(['merged', 'stopped', 'pr']);
   const REVIEWERS = [['security', 'sec'], ['ux', 'ux'], ['ui', 'ui'], ['code', 'code']];
   const WAITING = { 'spec-approval': 'approve spec', escalation: 'your call', merge: 'merge PR' };
