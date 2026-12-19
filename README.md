@@ -69,6 +69,20 @@ teammate:
    confirm instead of answering again, and it adds your own `.claude/settings.local.json`.
 3. Opens a new Claude Code session in the repo and runs `/ai-factory:job next`.
 
+## Updating
+
+Claude Code doesn't update plugins from this marketplace on its own. Either:
+
+- turn on auto-update once: `/plugin` → **Marketplaces** → `ai-factory` → enable
+  auto-update. New versions then install within a few minutes of starting a session.
+- or update by hand, then run `/reload-plugins` (or open a new session):
+  ```text
+  /plugin marketplace update ai-factory
+  ```
+
+After an update, rerun `/ai-factory:setup` to see new options. Your current answers are
+the defaults, so you only answer what's new.
+
 ## Commands
 
 | Command                                  | What it does                                         |
