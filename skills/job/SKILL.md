@@ -23,7 +23,7 @@ You orchestrate one job. You run commands, write job files and spawn agents. You
 
 ## Command rules
 
-- git in WS: `git -C <WS> <args>`. In ROOT only, as `git -C <ROOT> <args>`: `fetch origin <BASE>`, `worktree add|remove`, and `branch -D <BRANCH>` after the worktree is removed.
+- git in WS: `git -C <WS> <args>`. In ROOT only, as `git -C <ROOT> <args>`: `fetch origin <BASE>`, `worktree add|remove`, `branch -D <BRANCH>` after the worktree is removed, and the read-only checks of step 1.4.
 - gh: with the PR URL or `--repo <REPO>`, and an absolute path for `--body-file`. Never `cd` for gh.
 - Other commands in WS: `cd <WS> && <command>`.
 - One command per call. No pipes, `;`, redirects, `$(...)` or shell variables.
@@ -32,6 +32,7 @@ You orchestrate one job. You run commands, write job files and spawn agents. You
 - `status.json`: Read it, change the fields, Write the whole file. Set `updatedAt` to the current UTC time on every write.
 - After every status write, print one line: `<job-id>: <what happened> → <next step>`.
 - A hook refusal (exit code 2 with a reason): read the reason, correct the command, or follow the step's failure branch. Never work around a hook.
+- A sandbox block (`Operation not permitted`, a refused domain, a sandbox message): never retry outside the sandbox. Step 7.3 with the reason: the command, the path or domain, and "add it with /ai-factory:setup".
 
 ## Job files
 
@@ -129,6 +130,7 @@ BROWSER: <yes if CONFIG.review.browser, else no>
 - Read and search with Read, Grep, Glob, using absolute paths under WS. No `cat`, `grep`, `rg` or `find` in Bash.
 - Change code only in WS. Write your output file only in JOB. The Write tool creates folders; never `mkdir`.
 - A denied command: do the same with another tool and continue. Always write your output file.
+- A command the sandbox blocks (`Operation not permitted`, a refused domain): never retry it outside the sandbox. Report BLOCKED with the command and the path or domain.
 ```
 
 ## Agents
@@ -174,17 +176,25 @@ Ask with AskUserQuestion. Append the answer to `JOB/human-notes.md` under `## <c
    - Anything else → free text (source `text`).
 2. Job id: the task id or a title slug (kebab-case, at most 40 characters), plus `-` and 4 random lowercase hex characters.
 3. Glob `<ROOT>/.ai-factory/data/jobs/*/status.json`. A job with this `sessionId` whose stage isn't `merged`, `stopped` or `pr` → say "one job per session" and stop.
-4. Claim (backlog items only): Edit the line to `- [x] <item> → <job-id>`. Read the backlog again. If the line shows another job id → go back to 1.
-5. Ports: builder = the lowest of 5110, 5120, 5130, ... not used as `ports.builder` by a job whose stage isn't `merged` or `stopped`. reviewer = builder + 1.
-6. `git -C <ROOT> fetch origin <BASE>`, then `git -C <ROOT> worktree add -b <BRANCH> <WS> origin/<BASE>`.
-7. `CONFIG.commands.install` set → `cd <WS> && <install>`. On failure:
+4. Check the user's checkout. The job starts from `origin/<BASE>`, so local work it can't see must be on GitHub first.
+   1. `git -C <ROOT> fetch origin <BASE>`
+   2. `git -C <ROOT> rev-parse --verify --quiet refs/heads/<BASE>` succeeds → AHEAD = `git -C <ROOT> rev-list --count origin/<BASE>..<BASE>`, BEHIND = `git -C <ROOT> rev-list --count <BASE>..origin/<BASE>`. Otherwise both 0.
+   3. DIRTY = the lines of `git -C <ROOT> status --porcelain` whose path isn't under `.ai-factory/`.
+   4. AHEAD > 0 or DIRTY not empty → one AskUserQuestion. Say what was found: "<AHEAD> commits on your local <BASE> aren't pushed" and/or the dirty files (at most 10). Say the job starts from GitHub's <BASE>, won't see them, and pulling after the merge would need a merge. Options:
+      - "Stop: I'll push first" (recommended) → print the commands to run (`git push origin <BASE>`, or commit first for dirty files), then `/ai-factory:job next` again. Stop.
+      - "Start without them" → continue.
+   5. BEHIND > 0 and AHEAD = 0 → print "Your local <BASE> is <BEHIND> commits behind GitHub; run git pull when convenient." Continue.
+5. Claim (backlog items only): Edit the line to `- [x] <item> → <job-id>`. Read the backlog again. If the line shows another job id → go back to 1.
+6. Ports: builder = the lowest of 5110, 5120, 5130, ... not used as `ports.builder` by a job whose stage isn't `merged` or `stopped`. reviewer = builder + 1.
+7. `git -C <ROOT> worktree add -b <BRANCH> <WS> origin/<BASE>`.
+8. `CONFIG.commands.install` set → `cd <WS> && <install>`. On failure:
    - `git -C <ROOT> worktree remove --force <WS>`
    - `git -C <ROOT> branch -D <BRANCH>`
    - Edit the backlog line back to `- [ ] <item>`
    - print the error and stop
-8. Write `JOB/task.md`: the task file content, or `# <text>`. End it with a blank line and `Source: <source>:<id>`.
-9. Write `JOB/context.md` and `JOB/status.json`, with stage `intake`.
-10. Print one line: the job id, JOB, WS and the task title.
+9. Write `JOB/task.md`: the task file content, or `# <text>`. End it with a blank line and `Source: <source>:<id>`.
+10. Write `JOB/context.md` and `JOB/status.json`, with stage `intake`.
+11. Print one line: the job id, JOB, WS and the task title.
 
 ### 2. Task check
 
@@ -345,7 +355,7 @@ Ask with AskUserQuestion. Append the answer to `JOB/human-notes.md` under `## <c
         - `git -C <ROOT> worktree remove --force <WS>`
         - `git -C <ROOT> branch -D <BRANCH>`
    - Otherwise: stage `pr`, `waiting: merge`, note `PR ready: <prUrl>`. Print: "PR ready: <prUrl>. Merge it on GitHub, or run /ai-factory:job approve <job-id>."
-9. End: print three lines: the outcome, the review rounds, and the PR URL or the reason.
+9. End: print three lines: the outcome, the review rounds, and the PR URL or the reason. Merged → add a fourth: "Run git pull on <BASE> in your checkout to get the merge."
 
 ### 9. Rework (note T)
 

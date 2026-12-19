@@ -30,6 +30,8 @@ Run:
 - `gh auth status`
 - `agent-browser --version`
 - `ls -d ~` (prints HOME)
+- `uname -s` (prints the OS)
+- Linux only: `bwrap --version` and `socat -V`
 
 Derive:
 
@@ -66,6 +68,13 @@ Derive:
   - checks: `cargo build`, `cargo test`, `cargo clippy -- -D warnings`
   - format: `cargo fmt --`
 - `Makefile` targets `test`, `lint`, `build` → `make <target>`.
+- Sandbox (offer it only on `Darwin`, or on `Linux` with `bwrap` and `socat` installed; on Linux without them, tell the user `sudo apt-get install bubblewrap socat` makes it available):
+  - CACHES: the package manager's cache folders, printed by one command each: `npm config get cache`, `pnpm store path`, `yarn cache dir`, `bun pm cache`, `uv cache dir`, `pip cache dir`, `go env GOMODCACHE`, `go env GOCACHE`; Rust: `<HOME>/.cargo`. Run only the ones for the detected stack.
+  - HOSTS: `github.com`, `api.github.com`, `*.githubusercontent.com`, plus the stack's registries:
+    - Node: the host of `npm config get registry`, every `registry=` host in `.npmrc`; yarn adds `registry.yarnpkg.com`
+    - Python: `pypi.org`, `files.pythonhosted.org`
+    - Go: `proxy.golang.org`, `sum.golang.org`
+    - Rust: `index.crates.io`, `static.crates.io`
 - CI:
   - `.github/workflows/*.yml` → `ci.required: true`
   - `.gitlab-ci.yml` only → `ci.required: false`; tell the user only GitHub checks are read
@@ -91,6 +100,7 @@ At most two AskUserQuestion rounds. The first option is recommended.
 | How should finished work land?                                      | PR only, I merge / PR and auto-merge when CI is green                              | `delivery.autoMerge`: `false`, `true`              |
 | Check UI changes in a real browser? Ask only if dev was found.      | No (recommended without agent-browser) / Yes (needs `agent-browser`)               | `review.browser`                                   |
 | Does the repo run CI on pull requests? Ask only if no CI was found. | No CI: don't wait / It has CI                                                      | `ci.required`                                      |
+| Run jobs in Claude Code's sandbox? Ask only if the sandbox is offered (§1). | Yes (recommended): the OS limits job commands to the worktree, the caches and HOSTS / No | `sandbox`: `true`, `false`                      |
 
 ## 4. Write
 
@@ -113,6 +123,7 @@ Show each file's new content, or the change for existing files. Ask "Write these
      "delivery": { "autoMerge": false },
      "ci": { "required": true, "waitMinutes": 10 },
      "review": { "browser": false },
+     "sandbox": true,
      "limits": {
        "gateFails": 3,
        "reviewRounds": 2,
@@ -133,6 +144,19 @@ Show each file's new content, or the change for existing files. Ask "Write these
 3. `.claude/settings.local.json`: keep existing entries.
    - `permissions.additionalDirectories`: WORKTREES as the first entry
    - `permissions.allow`: `Edit(/<WORKTREES>/**)`. WORKTREES is a resolved absolute path (`realpath`), so the rule begins `//`.
+   - `sandbox`, if the sandbox is on. Replace an existing `sandbox` key only after showing both.
+     ```json
+     {
+       "enabled": true,
+       "autoAllowBashIfSandboxed": true,
+       "allowUnsandboxedCommands": false,
+       "excludedCommands": ["gh *", "git -C * fetch *", "git -C * push *"],
+       "filesystem": { "allowWrite": ["<WORKTREES>", "<each CACHES entry>"] },
+       "network": { "allowedDomains": ["<each HOSTS entry>"] }
+     }
+     ```
+     `gh` and git's fetch and push run outside the sandbox: they need the user's GitHub credentials. The hooks still limit them to the orchestrator and the job's branch.
+   - Sandbox on, browser review on, and macOS: the dev server must listen on localhost, and `sandbox.network.allowLocalBinding` is read only from the user's settings. Show the change to `~/.claude/settings.json` (`"sandbox": {"network": {"allowLocalBinding": true}}`, merged with what is there) and ask separately. No → browser review off.
 4. `.gitignore`: add `.ai-factory/data/` if missing.
 5. `CLAUDE.md`: add, or replace, the block between `<!-- ai-factory:start -->` and `<!-- ai-factory:end -->`:
    ```markdown
@@ -165,7 +189,7 @@ Report each item as ✓ or ✗ with a one-line detail.
 
 ## 6. Continue
 
-1. Say: the permission changes take effect in the next Claude Code session.
+1. Say: the permission and sandbox changes take effect in the next Claude Code session. Sandbox on: setup ran its checks outside the sandbox. If the first job reports a path or domain the sandbox blocked, rerun `/ai-factory:setup` and add it.
 2. Ask: "Shape the first tasks now?" Yes → invoke the skill `ai-factory:intent` with `next`.
 3. End with the next steps:
    - commit `.ai-factory/config.json`, `.ai-factory/backlog.md`, `.claude/settings.json`, `.gitignore`, `CLAUDE.md`

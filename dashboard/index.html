@@ -348,7 +348,7 @@
   ];
   const LIVE = new Set(['intake', 'spec', 'tests', 'build', 'gate', 'review', 'decision', 'ship']);
   const FINAL = new Set(['merged', 'stopped', 'pr']);
-  const REVIEWERS = [['security', 'sec'], ['ux', 'ux'], ['ui', 'ui'], ['code', 'code']];
+  const REVIEWERS = [['reviewer', 'review']];
   const WAITING = { 'spec-approval': 'approve spec', escalation: 'your call', merge: 'merge PR' };
 
   const $ = (id) => document.getElementById(id);
@@ -382,15 +382,20 @@
     }));
   };
 
-  // Reading order: task, spec, notes, build, decision, CI, then rounds (newest last).
+  // The order things happen: the job's setup, each round (gate, then review), then approval and shipping.
+  const JOB_ORDER = ['task.md', 'context.md', 'spec.md', 'human-notes.md', 'tests.md', 'tests-red.md', 'build.md'];
+  const SHIP_ORDER = ['decision.md', 'pr-body.md', 'pr-reviews.md', 'ci.md', 'ci-fix.md'];
   const fileRank = (path) => {
-    const order = ['task.md', 'spec.md', 'human-notes.md', 'build.md', 'decision.md', 'ci.md', 'ci-fix.md'];
-    if (order.includes(path)) return [0, order.indexOf(path)];
-    const m = /^round-(\d+)\/review-(\w+)\.md$/.exec(path);
-    if (m) return [2, Number(m[1]) * 10 + REVIEWERS.findIndex(([k]) => k === m[2])];
-    const gate = /^round-(\d+)\/checks\.md$/.exec(path);
-    if (gate) return [2, Number(gate[1]) * 10 - 1];
-    return [1, 0];
+    if (JOB_ORDER.includes(path)) return [0, JOB_ORDER.indexOf(path)];
+    const round = /^round-(\d+)\/(checks|review)\.md$/.exec(path);
+    if (round) return [1, Number(round[1]) * 2 + (round[2] === 'review' ? 1 : 0)];
+    if (SHIP_ORDER.includes(path)) return [2, SHIP_ORDER.indexOf(path)];
+    return [3, 0];
+  };
+  const groupOf = (path) => {
+    const round = /^round-(\d+)\//.exec(path);
+    if (round) return `Round ${round[1]}`;
+    return ['Job', '', 'Approve & ship', 'Other'][fileRank(path)[0]];
   };
   const sortFiles = (files) => [...files].sort((a, b) => {
     const [x, y] = [fileRank(a.path), fileRank(b.path)];
@@ -635,7 +640,7 @@
       <span class="v info"></span>overview</button>`];
     for (const { path } of files) {
       const round = /^round-(\d+)\//.exec(path);
-      const g = round ? `Round ${round[1]}` : 'Job';
+      const g = groupOf(path);
       if (g !== group) {
         const why = round && job.rounds?.find((r) => r.round === Number(round[1]))?.reason;
         const cls = isRerun(why) ? 'why' : 'why first';

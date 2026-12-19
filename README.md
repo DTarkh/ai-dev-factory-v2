@@ -11,9 +11,12 @@ You need [Claude Code](https://claude.com/claude-code), Node 22.5 or later, git,
 [GitHub CLI](https://cli.github.com) logged in (`gh auth login`). Your repo needs an
 `origin` remote on GitHub.
 
-1. In Claude Code, inside your repo, install the plugin:
+1. In Claude Code, inside your repo, add the marketplace, then install the plugin. Run
+   each command on its own:
    ```text
    /plugin marketplace add DTarkh/ai-dev-factory-v2
+   ```
+   ```text
    /plugin install ai-factory@ai-factory
    ```
 2. Set it up. It learns your repo, asks a few questions, writes its config and checks
@@ -31,6 +34,10 @@ You need [Claude Code](https://claude.com/claude-code), Node 22.5 or later, git,
    ```
 
 You get a pull request. Merge it on GitHub, or run `/ai-factory:job approve <job-id>`.
+
+Jobs start from the base branch on GitHub, not your local copy. Push your commits before
+starting a job, and run `git pull` after a merge. A job checks this and asks before it
+starts if you have unpushed or uncommitted work.
 
 ## What it adds to your repo
 
@@ -189,7 +196,25 @@ or edit the file.
 | `delivery.autoMerge`            | merge on green CI without asking                          | `false`              |
 | `ci.required`, `ci.waitMinutes` | wait for the PR's CI                                      | `true`, `10`         |
 | `review.browser`                | check UI changes in a browser                             | `false`              |
+| `sandbox`                       | run job commands in Claude Code's sandbox                 | `true` where available |
 | `limits`                        | gate failures, review rounds, CI fixes, automatic reworks, test disputes | `3`, `2`, `3`, `2`, `2` |
+
+### Sandbox
+
+The factory works on your machine: installs, checks, tests and the dev server run locally
+in the job's worktree. Only the finished PR goes to GitHub. The hooks guard the factory's
+own rules, but they match command text and aren't a security boundary. Setup offers
+Claude Code's sandbox (macOS, Linux and WSL2), which the OS enforces:
+
+- **Files:** commands write only in the worktree and the package caches.
+- **Network:** only GitHub and your package registries.
+- **Credentials:** `~/.ssh`, `~/.aws` and similar stay hidden from job commands.
+- **No escape:** a blocked command is never retried outside the sandbox. The job stops
+  and tells you what to allow.
+
+`gh` and git's fetch and push run outside the sandbox, because they need your GitHub login.
+The hooks still limit them to the orchestrator and the job's branch. The settings go in
+`.claude/settings.local.json`; rerun `/ai-factory:setup` to change them.
 
 ## Roadmap
 
