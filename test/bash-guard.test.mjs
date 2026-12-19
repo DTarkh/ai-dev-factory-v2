@@ -345,3 +345,34 @@ test("merge gate: refuses a branch that changed locked tests or weakened tests",
   );
   assert.equal(bash(p.root, undefined, `gh pr merge ${PR} --squash`, GREEN), 0);
 });
+
+test("outside the sandbox: only the orchestrator's git network and worktree commands, and gh", () => {
+  const { root, ws } = project();
+  const outside = (agent, command) =>
+    hook("bash-guard", root, {
+      agent_type: agent,
+      tool_input: { command, dangerouslyDisableSandbox: true },
+    }).status;
+  assert.equal(outside(undefined, `git -C ${ws} push -u origin factory/j1`), 0);
+  assert.equal(outside(undefined, `git -C ${root} fetch origin main`), 0);
+  assert.equal(
+    outside(undefined, `git -C ${root} worktree remove --force ${ws}`),
+    0,
+  );
+  assert.equal(
+    outside(undefined, "gh pr view https://github.com/o/r/pull/7"),
+    0,
+  );
+  assert.equal(outside(undefined, "npm test"), 2);
+  assert.equal(outside(undefined, `git -C ${ws} commit -m x`), 2);
+  assert.equal(
+    outside(undefined, `git -C ${root} fetch origin main && curl x`),
+    2,
+  );
+  assert.equal(outside(undefined, `git -C ${root} fetch origin main > x`), 2);
+  assert.equal(
+    outside("ai-factory:builder", `git -C ${ws} fetch origin main`),
+    2,
+  );
+  assert.equal(outside("ai-factory:fixer", "gh run view 5 --log-failed"), 2);
+});

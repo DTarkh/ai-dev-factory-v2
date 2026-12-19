@@ -29,6 +29,20 @@ const locked = status.lockedTests ?? [];
 const ESCAPE =
   "Undo it and fix the cause instead. If the change is truly needed, commit the rest and write BLOCKED in your report with the reason: a human decides.";
 
+// Outside the sandbox: only the orchestrator, one git network or worktree command, or gh.
+if (input.tool_input?.dangerouslyDisableSandbox) {
+  if (agent) block(`${agent} runs every command in the sandbox`);
+  const single = !/[;&|<>`]|\$\(/.test(command);
+  const allowed =
+    /^\s*(git\s+-C\s+("[^"]*"|'[^']*'|\S+)\s+(fetch|push|ls-remote|worktree\s+(add|remove|prune)|branch\s+-D)\b|gh\s)/.test(
+      command,
+    );
+  if (!single || !allowed)
+    block(
+      "outside the sandbox the orchestrator runs only one command per call, and only git -C <dir> fetch, push, worktree add|remove, branch -D or gh",
+    );
+}
+
 const GIT_C = /\bgit\s+-C\s+("[^"]*"|'[^']*'|\S+)/g;
 const gitDirs = [...command.matchAll(GIT_C)].map((m) =>
   m[1].replace(/^["']|["']$/g, ""),
@@ -52,7 +66,8 @@ if (has(/\bgit\s+worktree\b/) && agent)
   block(`${agent} can't run git worktree; the orchestrator manages worktrees`);
 
 if (changesGit) {
-  const bareGitCalls = (command.match(/(?<![\w./-])git\s+(?!-C\b)/g) ?? []).length;
+  const bareGitCalls = (command.match(/(?<![\w./-])git\s+(?!-C\b)/g) ?? [])
+    .length;
   if (bareGitCalls > 0)
     block(`during job ${job.id}, git changes run only as \`git -C ${ws} ...\``);
   for (const dir of gitDirs) {
@@ -117,7 +132,9 @@ if (/\bgh\s+pr\s+merge\b/.test(command)) {
       ...locked,
     ]).stdout.trim();
     if (touched)
-      problems.push(`changes locked acceptance tests in ${touched.split("\n").join(", ")}`);
+      problems.push(
+        `changes locked acceptance tests in ${touched.split("\n").join(", ")}`,
+      );
   }
   if (problems.length)
     block(

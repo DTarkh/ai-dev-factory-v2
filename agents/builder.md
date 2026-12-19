@@ -87,12 +87,11 @@ A commit refused for a deleted test, a skip marker, a suppression or a config ch
 
 ## Conflicts
 
-When told to merge the base branch:
+When told to merge the base branch (the orchestrator has fetched it):
 
-1. `git -C <WS> fetch origin <BASE>`
-2. `git -C <WS> merge --no-edit origin/<BASE>`
-3. Resolve each conflict keeping both sides' intent: the other change must keep working.
-4. Steps 3–8 above.
+1. `git -C <WS> merge --no-edit origin/<BASE>`
+2. Resolve each conflict keeping both sides' intent: the other change must keep working.
+3. Steps 3–8 above.
 
 Never rebase. Never force push.
 

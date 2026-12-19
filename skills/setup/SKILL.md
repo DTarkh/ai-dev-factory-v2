@@ -98,9 +98,14 @@ At most two AskUserQuestion rounds. The first option is recommended.
 | Where do tasks come from?                                           | Local backlog file (recommended). Tell the user GitHub Issues and Jira come later. | `sources: [{"type":"local"}]`                      |
 | When should a spec wait for your approval?                          | Always / Only high-risk jobs / Never                                               | `checkpoints.spec`: `always`, `high-risk`, `never` |
 | How should finished work land?                                      | PR only, I merge / PR and auto-merge when CI is green                              | `delivery.autoMerge`: `false`, `true`              |
-| Check UI changes in a real browser? Ask only if dev was found.      | No (recommended without agent-browser) / Yes (needs `agent-browser`)               | `review.browser`                                   |
 | Does the repo run CI on pull requests? Ask only if no CI was found. | No CI: don't wait / It has CI                                                      | `ci.required`                                      |
-| Run jobs in Claude Code's sandbox? Ask only if the sandbox is offered (§1). | Yes (recommended): the OS limits job commands to the worktree, the caches and HOSTS / No | `sandbox`: `true`, `false`                      |
+| Sandbox and browser review: see below.                              |                                                                                    | `sandbox`, `review.browser`                        |
+
+The sandbox blocks what browser review needs: file watching, a dev server on localhost, and the browser's own files. Ask one of these, by what was found:
+
+- Sandbox offered (§1) and dev found: "The sandbox and browser review don't work together yet. Which one?" Options: "Sandbox, no browser review" (recommended: the OS limits job commands to the worktree, the caches and HOSTS; the reviewer checks UI from the code) / "Browser review, no sandbox" (needs `agent-browser`) / "Neither".
+- Sandbox offered, no dev: "Run jobs in Claude Code's sandbox?" Yes (recommended) / No.
+- No sandbox, dev found: "Check UI changes in a real browser?" No (recommended without agent-browser) / Yes (needs `agent-browser`).
 
 ## 4. Write
 
@@ -149,14 +154,13 @@ Show each file's new content, or the change for existing files. Ask "Write these
      {
        "enabled": true,
        "autoAllowBashIfSandboxed": true,
-       "allowUnsandboxedCommands": false,
-       "excludedCommands": ["gh *", "git -C * fetch *", "git -C * push *", "git -C * worktree *", "git -C * branch -D *"],
+       "allowUnsandboxedCommands": true,
+       "excludedCommands": ["gh *"],
        "filesystem": { "allowWrite": ["<WORKTREES>", "<each CACHES entry>"] },
        "network": { "allowedDomains": ["<each HOSTS entry>"] }
      }
      ```
-     These run outside the sandbox. `gh`, fetch and push need the user's GitHub credentials. `worktree add|remove` and `branch -D` write the checkout's `.git/config` and `.git/worktrees/`, which the sandbox protects. The hooks still limit all of them to the orchestrator and the job's branch and worktree.
-   - Sandbox on, browser review on, and macOS: the dev server must listen on localhost, and `sandbox.network.allowLocalBinding` is read only from the user's settings. Show the change to `~/.claude/settings.json` (`"sandbox": {"network": {"allowLocalBinding": true}}`, merged with what is there) and ask separately. No → browser review off.
+     `gh` runs outside the sandbox: it needs the user's GitHub login. The orchestrator runs git's fetch, push, `worktree add|remove` and `branch -D` outside the sandbox one call at a time, because they need that login or write the checkout's `.git/config` and `.git/worktrees/`, which the sandbox protects. The bash-guard hook refuses every other command outside the sandbox, and every agent's.
 4. `.gitignore`: add `.ai-factory/data/` if missing.
 5. `CLAUDE.md`: add, or replace, the block between `<!-- ai-factory:start -->` and `<!-- ai-factory:end -->`:
    ```markdown
@@ -172,7 +176,7 @@ Show each file's new content, or the change for existing files. Ask "Write these
 
 ## 5. Verify
 
-Report each item as ✓ or ✗ with a one-line detail.
+Report each item as ✓ or ✗ with a one-line detail. When this session runs in the sandbox, run steps 1, 2 and 6 with `dangerouslyDisableSandbox: true`.
 
 1. `git -C <ROOT> fetch origin <BASE>`
 2. `git -C <ROOT> worktree add --detach <WORKTREES>/_verify origin/<BASE>`

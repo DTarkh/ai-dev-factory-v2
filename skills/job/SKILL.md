@@ -27,6 +27,7 @@ You orchestrate one job. You run commands, write job files and spawn agents. You
 - gh: with the PR URL or `--repo <REPO>`, and an absolute path for `--body-file`. Never `cd` for gh.
 - Other commands in WS: `cd <WS> && <command>`.
 - One command per call. No pipes, `;`, redirects, `$(...)` or shell variables.
+- `CONFIG.sandbox` true: run these, and only these, with `dangerouslyDisableSandbox: true`: `git -C <dir> fetch|push|worktree add|worktree remove|branch -D` and `gh`. They need the user's GitHub login or write `.git/config` and `.git/worktrees/`, which the sandbox protects. The hooks refuse any other command outside the sandbox.
 - Read files with Read; search with Grep and Glob. No `cat`, `grep` or `find` in Bash.
 - Bash timeout 600000 for install, checks and `gh pr checks --watch`.
 - `status.json`: Read it, change the fields, Write the whole file. Set `updatedAt` to the current UTC time on every write.

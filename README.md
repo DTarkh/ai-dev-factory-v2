@@ -223,13 +223,17 @@ Claude Code's sandbox (macOS, Linux and WSL2), which the OS enforces:
 - **Files:** commands write only in the worktree and the package caches.
 - **Network:** only GitHub and your package registries.
 - **Credentials:** `~/.ssh`, `~/.aws` and similar stay hidden from job commands.
-- **No escape:** a blocked command is never retried outside the sandbox. The job stops
-  and tells you what to allow.
+- **No escape:** agents never run anything outside the sandbox; the hooks refuse it. A
+  blocked command stops the job, and it tells you what to allow.
 
-A few commands run outside the sandbox: `gh` and git's fetch and push, which need your GitHub
-login, and git's worktree and branch cleanup, which write to your checkout's `.git` folder.
-The hooks still limit them to the orchestrator and the job's own branch and worktree. The settings go in
-`.claude/settings.local.json`; rerun `/ai-factory:setup` to change them.
+A few commands run outside the sandbox, and only from the orchestrator: `gh` and git's
+fetch and push, which need your GitHub login, and creating and removing worktrees, which
+writes to your checkout's `.git` folder. The hooks refuse any other command outside the
+sandbox. The settings go in `.claude/settings.local.json`; rerun `/ai-factory:setup` to
+change them.
+
+The sandbox and browser review don't work together yet: the sandbox blocks the dev
+server's file watching and the browser. Setup asks which one you want.
 
 ## Roadmap
 
