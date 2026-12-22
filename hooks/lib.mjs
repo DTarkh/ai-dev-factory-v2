@@ -2,12 +2,23 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 
+import { recordDenial } from "./audit-db.mjs";
+
 export const INACTIVE_STAGES = ["merged", "stopped", "pr"];
 
 export const readInput = () => JSON.parse(readFileSync(0, "utf8"));
 
+// Set by activeJob, so block() can record what it refused and in which job.
+let guarded = null;
+
 export function block(reason) {
   process.stderr.write(`[ai-factory] ${reason}\n`);
+  try {
+    if (guarded)
+      recordDenial(guarded.root, guarded.jobId, guarded.input, reason);
+  } catch {
+    // the refusal stands even when it can't be recorded
+  }
   process.exit(2);
 }
 
@@ -78,6 +89,7 @@ export function activeJob(input) {
       INACTIVE_STAGES.includes(status.stage)
     )
       continue;
+    guarded = { root, jobId: id, input };
     return {
       id,
       root,

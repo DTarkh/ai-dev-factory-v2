@@ -7,7 +7,7 @@ you approve the merge.
 
 ## Quick start
 
-You need [Claude Code](https://claude.com/claude-code), Node 22.5 or later, git, and the
+You need [Claude Code](https://claude.com/claude-code), Node 22.13 or later, git, and the
 [GitHub CLI](https://cli.github.com) logged in (`gh auth login`). Your repo needs an
 `origin` remote on GitHub.
 
@@ -49,7 +49,7 @@ Setup adds only configuration and job data:
 | ---------------------------------------------- | --------- | ---------------------------------------------- |
 | `.ai-factory/config.json`                      | yes       | checks, base branch, delivery and review rules |
 | `.ai-factory/backlog.md`, `.ai-factory/tasks/` | yes       | the task queue and shaped tasks                |
-| `.ai-factory/data/`                            | no        | each job's state and every agent's output      |
+| `.ai-factory/data/`                            | no        | each job's state, every agent's output, the audit log |
 | `.claude/settings.json`                        | yes       | shared permission rules for the factory        |
 | `.claude/settings.local.json`                  | no        | your worktree folder and its permissions       |
 | `.gitignore`                                   | yes       | one line: `.ai-factory/data/`                  |
@@ -123,7 +123,7 @@ advantage is structure, and the parts that matter are enforced by code, not by p
 | One actor holds every permission   | Can write, approve, push and merge           | Separation of duties: each agent writes only its own file; only the orchestrator pushes; a code-enforced merge gate         |
 | Prompt injection from issues or CI logs | Can steer an agent that has full access | A hijacked agent still can't push, merge, force-push, read `.env` or write outside its scope                               |
 | Loops or gives up quietly          | No limits                                    | Limits on every retry loop, then it escalates to you with a specific question                                                |
-| "Trust me"                         | A chat transcript                            | Every handoff is a file in the job folder and every round is posted on the PR. An audit log and evals are on the roadmap     |
+| "Trust me"                         | A chat transcript                            | Every handoff is a file in the job folder and every round is posted on the PR. An audit log records every command, refusal and decision |
 
 It costs more tokens per task than one agent, and it buys fewer wrong builds, tests that
 can't be gamed and actions that can't go out of bounds.
@@ -152,6 +152,10 @@ can't be gamed and actions that can't go out of bounds.
 - **Dashboard.** Jobs move across stages live, with each review round and every file
   an agent wrote. Each project gets its own port, from 4173 up. The board stops by itself
   15 minutes after its last tab closes.
+- **Audit log.** Hooks record every job in SQLite, `.ai-factory/data/factory.db`: each
+  agent's run with its tokens and estimated cost, each command, each refused call with the
+  reason, each stage change and each of your decisions. The dashboard shows it per job.
+  Costs are estimates at Claude API list prices; a subscription is billed differently.
 
 ## How it works
 
@@ -237,7 +241,6 @@ container: it isolates the whole session, and worktrees and the browser work ins
 
 ## Roadmap
 
-- Audit log in SQLite: every run, step, command and decision, with cost on the dashboard
 - GitHub Issues as a task source; headless and scheduled runs
 - Jira Cloud; several sources at once
 - Evals: production scorecard and an LLM judge on every merged job

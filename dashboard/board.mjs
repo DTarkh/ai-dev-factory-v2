@@ -3,6 +3,8 @@ import { createServer } from "node:http";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { jobAudit, jobCosts } from "../hooks/audit-db.mjs";
+
 const PAGE = join(dirname(fileURLToPath(import.meta.url)), "index.html");
 const FINAL = ["merged", "stopped", "pr"];
 const TYPES = {
@@ -63,7 +65,7 @@ function roundsOf(dir, files, status) {
     }));
 }
 
-function readJob(root, id) {
+function readJob(root, id, cost) {
   const dir = join(jobsDir(root), id);
   const status = readJson(join(dir, "status.json"));
   if (!status?.stage) return null;
@@ -91,8 +93,8 @@ function readJob(root, id) {
     createdAt: status.createdAt ?? updatedAt,
     updatedAt,
     finishedAt: FINAL.includes(status.stage) ? updatedAt : null,
-    costUsd: null,
-    tokens: null,
+    costUsd: cost?.costUsd ?? null,
+    costPartial: cost?.partial ?? false,
     files: files.map((path) => ({
       path,
       updatedAt: statSync(join(dir, path)).mtime,
@@ -102,8 +104,9 @@ function readJob(root, id) {
 
 export function buildBoard(root) {
   const ids = existsSync(jobsDir(root)) ? readdirSync(jobsDir(root)) : [];
+  const costs = jobCosts(root);
   const jobs = ids
-    .map((id) => readJob(root, id))
+    .map((id) => readJob(root, id, costs.get(id)))
     .filter(Boolean)
     .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
   return { updatedAt: new Date(), jobs };
@@ -124,6 +127,9 @@ export function handler(root) {
       return send(200, "text/html; charset=utf-8", readFileSync(PAGE));
     if (path === "/board.json")
       return send(200, TYPES[".json"], JSON.stringify(buildBoard(root)));
+    const audit = /^\/jobs\/([^/]+)\/audit\.json$/.exec(path);
+    if (audit)
+      return send(200, TYPES[".json"], JSON.stringify(jobAudit(root, audit[1])));
     const m = /^\/jobs\/([^/]+)\/(.+)$/.exec(path);
     if (m) {
       const dir = resolve(jobsDir(root), m[1]);

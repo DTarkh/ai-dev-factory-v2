@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { buildBoard, serveBoard } from "../dashboard/board.mjs";
+import { withDb } from "../hooks/audit-db.mjs";
 import { makeRepo, PLUGIN } from "./helpers.mjs";
 
 function repoWithJob() {
@@ -72,6 +73,55 @@ test("server answers the page, board.json and job files, nothing outside", async
       (await fetch(`${base}/jobs/j1/..%2F..%2F..%2Fconfig.json`)).status,
       404,
     );
+  } finally {
+    server.close();
+  }
+});
+
+test("cost and audit log come from the database; without one, both are empty", async () => {
+  const root = repoWithJob();
+  assert.equal(buildBoard(root).jobs[0].costUsd, null);
+  const server = serveBoard(root, 0);
+  await new Promise((done) => server.once("listening", done));
+  const audit = async () =>
+    (
+      await fetch(
+        `http://127.0.0.1:${server.address().port}/jobs/j1/audit.json`,
+      )
+    ).json();
+  try {
+    assert.deepEqual(await audit(), { agents: [], events: [] });
+    withDb(root, (db) =>
+      db.exec(`
+        insert into jobs (id, stage, started_at) values ('j1', 'review', 't0');
+        insert into steps (job_id, session_id, agent, model, messages, cost_usd, started_at)
+          values ('j1', 's', 'orchestrator', 'claude-opus-5-6', 3, 1.5, 't0'),
+                 ('j1', 's', 'builder', 'claude-opus-5-6', 2, 0.25, 't1'),
+                 ('j1', 's', 'reviewer', null, 0, null, 't2');
+        insert into events (job_id, step_id, ts, kind, detail_json)
+          values ('j1', 2, 't1', 'command', '{"command":"npm test","ok":true}');`),
+    );
+    const [job] = buildBoard(root).jobs;
+    assert.deepEqual([job.costUsd, job.costPartial], [1.75, false]);
+    const { agents, events } = await audit();
+    assert.deepEqual(
+      agents.map((a) => a.agent),
+      ["orchestrator", "builder"],
+    );
+    assert.deepEqual(events, [
+      {
+        ts: "t1",
+        kind: "command",
+        tool: null,
+        agent: "builder",
+        detail: { command: "npm test", ok: true },
+      },
+    ]);
+    withDb(root, (db) =>
+      db.exec("update steps set cost_usd = null where agent = 'builder'"),
+    );
+    const [partial] = buildBoard(root).jobs;
+    assert.deepEqual([partial.costUsd, partial.costPartial], [1.5, true]);
   } finally {
     server.close();
   }

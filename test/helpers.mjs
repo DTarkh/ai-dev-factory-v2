@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { readDb } from "../hooks/audit-db.mjs";
+
 export const PLUGIN = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const FAKE_BIN = join(PLUGIN, "test", "fixtures", "bin");
 
@@ -86,6 +88,40 @@ export function hook(name, root, input, env = {}) {
     encoding: "utf8",
   });
 }
+
+// One assistant line of a transcript.
+export const answer = (id, timestamp, usage, model = "claude-opus-5-6") => ({
+  type: "assistant",
+  timestamp,
+  message: { id, model, usage },
+});
+
+// A transcript file with the given lines (objects, or raw text).
+export function transcript(lines, file = join(tmpDir(), "t.jsonl")) {
+  writeFileSync(
+    file,
+    lines
+      .map((l) => (typeof l === "string" ? l : JSON.stringify(l)))
+      .join("\n"),
+  );
+  return file;
+}
+
+// Everything in a project's audit database.
+export const auditOf = (root) =>
+  readDb(
+    root,
+    (db) => ({
+      jobs: db.prepare("select * from jobs").all(),
+      steps: db.prepare("select * from steps order by id").all(),
+      events: db
+        .prepare("select * from events order by id")
+        .all()
+        .map((e) => ({ ...e, detail: JSON.parse(e.detail_json) })),
+      artifacts: db.prepare("select * from artifacts order by name").all(),
+    }),
+    null,
+  );
 
 // Text meant for humans that skills and agents must not contain: box drawings, arrow diagrams.
 export const HUMAN_ONLY = [/[┌┐└┘│─▼►◄]/, /```text\n[^`]*→[^`]*```/];

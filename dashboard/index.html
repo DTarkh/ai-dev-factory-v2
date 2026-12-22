@@ -259,6 +259,8 @@
   .verdict.warn { color: var(--changes); background: color-mix(in srgb, var(--changes) 16%, transparent); }
   .verdict.stop { color: var(--human); background: color-mix(in srgb, var(--human) 16%, transparent); }
   .verdict.info { color: var(--active); background: color-mix(in srgb, var(--active) 14%, transparent); }
+  .audit summary { cursor: pointer; font-weight: 600; margin-bottom: .6em; }
+  .audit td:not(:last-child) { white-space: nowrap; }
   .muted-note { color: var(--faint); font-size: 13px; }
   /* Overview: every step's "## Summary", in reading order. */
   .steps { list-style: none; padding: 0; margin: 0 0 24px; }
@@ -412,12 +414,14 @@
     return text;
   };
 
-  const loadUsage = (job) =>
-    get(`${JOBS}${encodeURIComponent(job.id)}/usage.json`).then((r) => r.json()).catch(() => null);
+  const loadAudit = (job) =>
+    get(`${JOBS}${encodeURIComponent(job.id)}/audit.json`).then((r) => r.json()).catch(() => null);
 
   // ---------- formatting ----------
 
   const formatCost = (usd) => (usd == null ? '' : `$${usd.toFixed(usd < 1 ? 3 : 2)}`);
+  // "+": part of the job ran on a model with no known price.
+  const jobCost = (job) => `${formatCost(job.costUsd)}${job.costPartial ? '+' : ''}`;
   const formatTokens = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(n));
   const formatDuration = (start, end) => {
     const s = Math.max(0, Math.round((end - start) / 1000));
@@ -517,7 +521,7 @@
         <div class="meta">
           <span>${elapsed(job)}</span>
           ${job.risk ? `<span title="risk · surfaces (picks the reviewers)">${esc(job.risk)}${job.surfaces.length ? ` · ${esc(job.surfaces.join(', '))}` : ''}</span>` : ''}
-          ${job.costUsd != null ? `<span>${formatCost(job.costUsd)}</span>` : ''}
+          ${job.costUsd != null ? `<span>${jobCost(job)}</span>` : ''}
           ${job.prUrl ? `<span class="pr">PR #${esc(job.prUrl.split('/').pop())}</span>` : ''}
         </div>
         ${tip ? `<div class="hint">${tip}</div>` : ''}
@@ -577,6 +581,22 @@
       <th class="n">Output</th><th class="n">Cost</th></tr>${rows}</table>`;
   };
 
+  const eventText = ({ kind, detail: d }) => {
+    if (kind === 'command') return `<code>${esc(d.command)}</code>${d.ok ? '' : ' <b>failed</b>'}`;
+    if (kind === 'denial') return `${esc(d.reason)}<br><code>${esc(d.call)}</code>`;
+    if (kind === 'human_decision') return `<b>${esc(d.name)}</b> ${esc(d.text)}`;
+    return `${esc(d.to.stage)}${d.to.waiting ? ` · waiting: ${esc(d.to.waiting)}` : ''}${d.note ? ` · ${esc(d.note)}` : ''}`;
+  };
+
+  const eventsHtml = (events) => {
+    if (!events?.length) return '';
+    const refused = events.filter((e) => e.kind === 'denial').length;
+    const rows = events.map((e) => `<tr><td>${esc(new Date(e.ts).toLocaleTimeString())}</td>
+      <td>${esc(e.agent ?? '—')}</td><td>${esc(e.kind.replace('_', ' '))}</td><td>${eventText(e)}</td></tr>`).join('');
+    return `<details class="audit"><summary>Audit log · ${events.length} events · ${refused} refused</summary>
+      <table><tr><th>Time</th><th>Who</th><th>What</th><th>Detail</th></tr>${rows}</table></details>`;
+  };
+
   const stepsHtml = (files, textOf) => {
     const steps = files
       .map(({ path }) => ({ path, text: textOf[path] ?? '' }))
@@ -591,7 +611,7 @@
     }).join('')}</ol>`;
   };
 
-  const overviewHtml = (job, usage, steps = '') => {
+  const overviewHtml = (job, audit, steps = '') => {
     const pill = job.stage === 'needs-human' || job.waiting ? 'human'
       : job.stage === 'merged' || job.stage === 'pr' ? 'merged' : job.stage === 'stopped' ? 'stopped' : '';
     const tip = hint(job);
@@ -604,12 +624,13 @@
         ${job.repo ? `<dt>repo</dt><dd><code>${esc(job.repo)}</code>${job.baseBranch ? ` → <code>${esc(job.baseBranch)}</code>` : ''}</dd>` : ''}
         ${job.prUrl ? `<dt>pr</dt><dd><a href="${esc(job.prUrl)}" target="_blank" rel="noopener noreferrer">${esc(job.prUrl)}</a></dd>` : ''}
         <dt>time</dt><dd data-elapsed>${elapsed(job)}</dd>
-        ${job.costUsd != null ? `<dt>cost</dt><dd>${formatCost(job.costUsd)} <small class="muted-note">(estimate)</small></dd>` : ''}
+        ${job.costUsd != null ? `<dt>cost</dt><dd>${jobCost(job)} <small class="muted-note">(estimate)</small></dd>` : ''}
         ${job.risk ? `<dt>routing</dt><dd>risk ${esc(job.risk)} · ${esc(job.surfaces.join(', ') || 'no surfaces')} → ${Object.entries(job.reviewers ?? {}).map(([r, m]) => `${esc(r)} <small class="muted-note">${esc(m)}</small>`).join(', ')}</dd>` : ''}
         ${job.rounds?.length ? `<dt>reviews</dt><dd>${roundsHtml(job, true)}</dd>` : ''}
       </dl>
       ${steps}
-      ${usageHtml(usage)}`;
+      ${usageHtml(audit)}
+      ${eventsHtml(audit?.events)}`;
   };
 
   // Open the most useful file first: the decision, else the latest review, else the spec.
@@ -629,9 +650,9 @@
 
     const files = sortFiles(job.files);
     if (openPath !== OVERVIEW && !files.some((f) => f.path === openPath)) openPath = OVERVIEW;
-    const [texts, usage] = await Promise.all([
+    const [texts, audit] = await Promise.all([
       Promise.all(files.map((f) => loadFile(job, f).catch(() => ''))),
-      openPath === OVERVIEW ? loadUsage(job) : null,
+      openPath === OVERVIEW ? loadAudit(job) : null,
     ]);
     const textOf = Object.fromEntries(files.map((f, i) => [f.path, texts[i]]));
 
@@ -664,11 +685,14 @@
           <div><b>Why round ${esc(openRound)} ran</b>${esc(openWhy)}</div></div>`
       : '';
     const body = openPath === OVERVIEW
-      ? overviewHtml(job, usage, stepsHtml(files, textOf))
+      ? overviewHtml(job, audit, stepsHtml(files, textOf))
       : banner + markdown(textOf[openPath] ?? '');
     if (body !== openRender) {
       openRender = body;
+      const auditOpen = $('d-doc').querySelector('.audit')?.open;
       $('d-doc').innerHTML = body || '<p class="muted-note">Nothing written yet.</p>';
+      // A live job adds events on every poll; keep the log open while someone reads it.
+      if (auditOpen) $('d-doc').querySelector('.audit')?.setAttribute('open', '');
     }
   };
 
