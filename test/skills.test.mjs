@@ -61,6 +61,12 @@ test("job skill: user-invoked, uses the agents and intent refine, no diagrams", 
   assert.ok(review.includes("Glob `JOB/round-N/*.png`"));
   assert.match(review, /BROWSER: FAILED:/);
   assert.match(review, /Second time → step 7\.3/);
+  const cleanUp = text.split("### 12. Clean up")[1].split("### 13.")[0];
+  assert.ok(cleanUp.indexOf("`cd <ROOT>`") > 0);
+  assert.ok(
+    cleanUp.indexOf("`cd <ROOT>`") < cleanUp.indexOf("worktree remove"),
+  );
+  assert.ok(text.includes('branch --list "factory/*"'));
   assert.doesNotMatch(text, /node scripts\/|workspaces\/|board\.json/);
   for (const pattern of HUMAN_ONLY) assert.doesNotMatch(text, pattern);
 });

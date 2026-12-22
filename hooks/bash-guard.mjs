@@ -8,6 +8,7 @@ import {
   allow,
   block,
   humanAllowsTestChanges,
+  isInside,
   readInput,
   realPath,
   testIntegrity,
@@ -83,6 +84,24 @@ if (has(/\bgit\s+push\b/)) {
     new RegExp(`(\\s|:)(refs/heads/)?${escape(base)}(\\s|$)`).test(normalized)
   )
     block(`no push to ${base}; push ${branch}`);
+}
+
+// A check that runs outside the worktree tests the wrong code and may pass by mistake.
+for (const check of ws ? config.checks : []) {
+  const at = new RegExp(
+    `(?:^|&&|\\|\\||;)\\s*(?:\\w+=\\S+\\s+)*${escape(check)}(?=\\s|$|[;&|])`,
+  ).exec(command);
+  if (!at) continue;
+  let dir = input.cwd ?? job.root;
+  const before = command.slice(0, at.index);
+  for (const [, to] of before.matchAll(
+    /(?:^|&&|;)\s*cd\s+("[^"]*"|'[^']*'|[^\s;&|]+)/g,
+  ))
+    dir = resolve(dir, to.replace(/^["']|["']$/g, ""));
+  if (!isInside(dir, ws))
+    block(
+      `\`${check}\` would run in ${dir}, not in this job's worktree: use \`cd ${ws} && ${check}\``,
+    );
 }
 
 const ghPr =

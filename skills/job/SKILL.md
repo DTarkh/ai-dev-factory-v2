@@ -25,7 +25,7 @@ You orchestrate one job. You run commands, write job files and spawn agents. You
 
 - git in WS: `git -C <WS> <args>`. In ROOT only, as `git -C <ROOT> <args>`: `fetch origin <BASE>`, `worktree add|remove`, `branch -D <BRANCH>` after the worktree is removed, and the read-only checks of step 1.4.
 - gh: with the PR URL or `--repo <REPO>`, and an absolute path for `--body-file`. Never `cd` for gh.
-- Other commands in WS: `cd <WS> && <command>`.
+- Other commands in WS: `cd <WS> && <command>`, every time, even when the shell is already there. A hook refuses a check that would run outside WS.
 - One command per call. No pipes, `;`, redirects, `$(...)` or shell variables.
 - Read files with Read; search with Grep and Glob. No `cat`, `grep` or `find` in Bash.
 - Bash timeout 600000 for install, checks and `gh pr checks --watch`.
@@ -141,6 +141,8 @@ BROWSER: <yes if CONFIG.review.browser, else no>
 
 ## Checkpoints
 
+Before asking, print everything the step says to show as a normal message. The user may see only the question, so its text also carries a one-sentence summary and the absolute path of the file to read. The user asks something instead of choosing → answer it, then ask again.
+
 Ask with AskUserQuestion. Append the answer to `JOB/human-notes.md` under `## <checkpoint name>` before acting on it.
 
 ## Steps
@@ -219,7 +221,7 @@ First, every run: step 11 (sync and clean up). Then:
    - `never`, or `high-risk` with risk not `high` → append `## spec-approval (auto)` with risk and surfaces → 3.5.
    - Otherwise:
      1. Set `waiting: spec-approval`.
-     2. Show:
+     2. Show, copied from `spec.md`, not shortened (question path: `JOB/spec.md`):
         - the Summary and the acceptance criteria
         - the files to change and the assumptions
         - the open questions
@@ -384,10 +386,11 @@ Skip this step when a job with this `sessionId` has a stage other than `merged`,
 
 Only for a job whose stage is `merged` or `stopped`, or before its `status.json` exists. A failing command here is fine: it was already done.
 
-1. `git -C <ROOT> push origin --delete <BRANCH>`
-2. `git -C <ROOT> worktree remove --force <WS>`
-3. `git -C <ROOT> branch -D <BRANCH>`
-4. `git -C <ROOT> worktree prune`
+1. `cd <ROOT>`. The shell may still be in WS, which is about to be removed.
+2. `git -C <ROOT> push origin --delete <BRANCH>`
+3. `git -C <ROOT> worktree remove --force <WS>`
+4. `git -C <ROOT> branch -D <BRANCH>`
+5. `git -C <ROOT> worktree prune`
 
 ### 13. Stop (reason R)
 
@@ -400,7 +403,8 @@ Only for a job whose stage is `merged` or `stopped`, or before its `status.json`
 
 1. A job with this `sessionId` has a stage other than `merged`, `stopped` or `pr` → say "finish or stop that job first" and stop.
 2. `git -C <ROOT> worktree list --porcelain`. A worktree under WORKTREES is left over when no job folder has its name, or that job's stage is `merged` or `stopped`.
-3. Leftovers → list them. AskUserQuestion: remove them and their `factory/` branches / keep. Remove → for each: `git -C <ROOT> worktree remove --force <path>`, then `git -C <ROOT> branch -D factory/<name>` (a failure is fine).
-4. `git -C <ROOT> worktree prune`.
-5. Jobs with a stage other than `merged`, `stopped` or `pr` and `updatedAt` older than 3 days → list them: "looks abandoned: /ai-factory:job stop <job-id>". Don't change them.
-6. Print what was removed and what was kept.
+3. `git -C <ROOT> branch --list "factory/*"`. A branch is left over by the same rule, with or without a worktree.
+4. Leftovers → list the worktrees and branches. Mark each one that has no job folder: "no job record, may hold unmerged work". AskUserQuestion: remove them / keep. Remove → `cd <ROOT>`, then for each: `git -C <ROOT> worktree remove --force <path>` if it has a worktree, then `git -C <ROOT> branch -D factory/<name>` (a failure is fine).
+5. `git -C <ROOT> worktree prune`.
+6. Jobs with a stage other than `merged`, `stopped` or `pr` and `updatedAt` older than 3 days → list them: "looks abandoned: /ai-factory:job stop <job-id>". Don't change them.
+7. Print what was removed and what was kept.

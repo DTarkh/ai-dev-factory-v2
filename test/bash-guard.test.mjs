@@ -70,6 +70,22 @@ test("git changes only through git -C <worktree>; read-only agents don't change 
   );
 });
 
+test("checks run only in the job's worktree", () => {
+  const { root, ws } = project();
+  const check = 'node -e "process.exit(0)"'; // the project's configured check
+  const from = (cwd, command) =>
+    hook("bash-guard", root, { cwd, tool_input: { command } }).status;
+  assert.equal(from(root, check), 2);
+  assert.equal(from(root, `CI=1 ${check}`), 2);
+  assert.equal(from(root, `cd ${root} && ${check}`), 2);
+  assert.equal(from(ws, `cd ${root} && ${check}`), 2);
+  assert.equal(from(root, `cd ${ws} && ${check}`), 0);
+  assert.equal(from(root, `cd "${ws}" && ${check}`), 0);
+  assert.equal(from(ws, check), 0);
+  assert.equal(from(root, "node -v"), 0);
+  assert.equal(from(root, `git -C ${ws} log --grep '${check}'`), 0);
+});
+
 test("worktrees, push and gh pr are the orchestrator's", () => {
   const { root, ws } = project();
   assert.equal(
