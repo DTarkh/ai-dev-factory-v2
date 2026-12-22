@@ -226,6 +226,29 @@ test("the orchestrator's step runs from the command to the end of the turn", () 
   assert.ok(orchestrator()[1].started_at > orchestrator()[0].ended_at);
 });
 
+test("the last message counts even when it reaches the transcript after Stop fires", () => {
+  const { root, dir } = project();
+  const file = transcript([answer("m1", soon(), { output_tokens: 10 })]);
+  const session = { transcript_path: file };
+  audit(root, "PostToolUse", { ...session, ...setStatus(dir, {}) });
+  audit(root, "PostToolUse", {
+    ...session,
+    ...setStatus(dir, { stage: "pr", waiting: "merge" }),
+  });
+  const last = answer("m2", soon(), { output_tokens: 5 });
+  last.message.content = [{ type: "text", text: "PR ready." }];
+  spawn("node", [
+    "-e",
+    "setTimeout(() => fs.appendFileSync(process.argv[1], process.argv[2]), 200)",
+    file,
+    `\n${JSON.stringify(last)}\n`,
+  ]);
+  audit(root, "Stop", { ...session, last_assistant_message: "PR ready.\n" });
+  const [step] = auditOf(root).steps;
+  assert.ok(step.ended_at);
+  assert.equal(step.tokens_out, 15);
+});
+
 test("human decisions are recorded once each", () => {
   const { root, dir } = project();
   const notes = join(dir, "human-notes.md");

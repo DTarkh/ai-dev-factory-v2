@@ -68,6 +68,19 @@ function lines(file) {
     });
 }
 
+// Claude Code writes the last message of a turn about 50 ms after the stop hooks start.
+// Waits until the transcript ends with `text`, for at most `ms`.
+export function waitForMessage(file, text, ms = 1000) {
+  if (!text) return;
+  const until = Date.now() + ms;
+  const written = () =>
+    lines(file)
+      .findLast(({ type }) => type === "assistant")
+      ?.message?.content?.some?.((part) => part.text?.trim() === text.trim());
+  while (!written() && Date.now() < until)
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
+}
+
 // Usage of the responses that started at or after `from` (ISO time). One response spans
 // several lines with the same message id, so it is counted once. costUsd is null when any
 // model has no known price: a partial sum would look like a real one.

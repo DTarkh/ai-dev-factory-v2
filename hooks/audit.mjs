@@ -16,7 +16,7 @@ import {
   readJson,
   realPath,
 } from "./lib.mjs";
-import { lastJobCommand, readUsage } from "./usage.mjs";
+import { lastJobCommand, readUsage, waitForMessage } from "./usage.mjs";
 
 const PLUGIN = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const ENDED = ["merged", "stopped"];
@@ -287,6 +287,12 @@ const input = readInput();
 const root = process.env.CLAUDE_PROJECT_DIR || input.cwd;
 try {
   const job = findJob(root, input);
+  // Before the transaction: other hooks must not wait for the database meanwhile.
+  if (job && ["Stop", "SubagentStop"].includes(input.hook_event_name))
+    waitForMessage(
+      input.agent_transcript_path ?? input.transcript_path,
+      input.last_assistant_message,
+    );
   if (job) withDb(root, (db) => record(db, job, input));
 } catch (error) {
   try {
