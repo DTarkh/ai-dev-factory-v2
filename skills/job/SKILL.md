@@ -174,7 +174,8 @@ First, every run: step 11 (sync and clean up). Then:
    1. Another job with this `sessionId` whose stage isn't `merged`, `stopped` or `pr` → say so and stop.
    2. Read `JOB/status.json`. Stage `merged` or `stopped` → say so and stop.
    3. Set `sessionId` to this session.
-   4. Then:
+   4. `approve`, `rework` or `fix-ci` on a job with stage `pr`: the hooks neither guard nor record a job at this stage. Append the note to `human-notes.md` (not for `fix-ci`), then change stage, `waiting` and note together in one Write of `status.json` (8.1, 9.1 or 10.1). Wait for both before any other command: no `gh`, `git` or check earlier or in parallel.
+   5. Then:
       - `approve` with `waiting: spec-approval` → append `## spec-approval` ("via /ai-factory:job approve"), then step 3.5.
       - `approve` otherwise → append `## approve` ("via /ai-factory:job approve"), then step 8.
       - `rework` → step 9 with the note.
@@ -388,7 +389,8 @@ First, every run: step 11 (sync and clean up). Then:
 
 1. From `fix-ci` only:
    - `ciFixes` at `LIMITS.ciFixes` → note `CI fix limit reached`; stop.
-   - Run `gh pr checks <prUrl> --json name,bucket,link`. Nothing failed → note the result; stop.
+   - Stage `build`, `waiting: null`, note `checking CI`.
+   - Run `gh pr checks <prUrl> --json name,bucket,link`. Nothing failed → put `stage` and `waiting` back to their earlier values, note the result; stop.
    - Write `ci.md` as in step 8.7.
 2. `ciFixes` + 1. Stage `build`, `waiting: null`, note `CI fix <ciFixes>`. Spawn `ai-factory:fixer`: "Fix CI. Attempt <ciFixes>."
 3. `FIX: BLOCKED` → step 7 with its Summary.

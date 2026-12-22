@@ -13,6 +13,8 @@ import {
   realPath,
   testIntegrity,
 } from "./lib.mjs";
+import { shellScopeProblem } from "./scope.mjs";
+import { shellWrites } from "./shell-writes.mjs";
 
 const input = readInput();
 const job = activeJob(input);
@@ -223,5 +225,15 @@ for (const [, args] of command.matchAll(/(?<![\w./-])rm\s+([^;&|]*)/g)) {
 }
 if (/(^|[\s'"=/<])\.env(?!\.example)(\.[\w-]+)?(\s|$|['"])/.test(command))
   block(".env files may contain secrets and are off limits");
+
+// The file tools' rule also holds for Bash: sed -i, redirects, cp, rm and the like.
+for (const target of shellWrites(command, input.cwd ?? job.root)) {
+  if (target === null)
+    block(
+      "this command writes files the hook can't identify: name each file in full, without command substitution, xargs or find -exec",
+    );
+  const problem = shellScopeProblem(job, agent, target);
+  if (problem) block(`${problem}. Bash follows the same rule as Write and Edit`);
+}
 
 allow();

@@ -26,6 +26,8 @@
     --changes: #ffb86c;
     --human: #ff79c6;
     --merged: #bd93f9;
+    --bad: #ff6e6e;
+    --decision: #f1fa8c;
     --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   }
   * { box-sizing: border-box; }
@@ -121,7 +123,7 @@
   .rounds { margin-top: 10px; display: grid; gap: 5px; }
   .round { display: flex; align-items: center; gap: 4px; }
   .round .r { font-family: var(--mono); font-size: 10px; color: var(--faint); width: 20px; flex: none; }
-  /* Why a review round ran. Re-runs (anything but "first review") are highlighted. */
+  /* Why a review round ran. Re-runs (anything but the first) are highlighted. */
   .round-why {
     font-family: var(--mono); font-size: 10.5px; line-height: 1.45; color: var(--changes);
     margin: 0 0 2px 24px; padding: 3px 7px; border-radius: 4px;
@@ -259,8 +261,39 @@
   .verdict.warn { color: var(--changes); background: color-mix(in srgb, var(--changes) 16%, transparent); }
   .verdict.stop { color: var(--human); background: color-mix(in srgb, var(--human) 16%, transparent); }
   .verdict.info { color: var(--active); background: color-mix(in srgb, var(--active) 14%, transparent); }
-  .audit summary { cursor: pointer; font-weight: 600; margin-bottom: .6em; }
-  .audit td:not(:last-child) { white-space: nowrap; }
+
+  /* What a step was: colour plus a sign, the same on cards and in the timeline. */
+  .tone { --c: var(--muted); }
+  .tone.good { --c: var(--pass); } .tone.warn { --c: var(--changes); } .tone.bad { --c: var(--bad); }
+  .tone.human { --c: var(--human); } .tone.decision { --c: var(--decision); } .tone.active { --c: var(--active); } .tone.merged { --c: var(--merged); }
+  .mark {
+    display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px;
+    border: 1px solid var(--c); border-radius: 50%; color: var(--c); background: var(--panel);
+    font: 700 11px/1 var(--mono);
+  }
+  .trail { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 10px; }
+  .trail .mark { background: color-mix(in srgb, var(--c) 14%, transparent); }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0 0 14px; font-size: 12px; color: var(--muted); }
+  .legend .tone { display: inline-flex; align-items: center; gap: 6px; }
+  .md .timeline { list-style: none; margin: 0 0 24px; padding: 0; }
+  .timeline > li {
+    display: grid; grid-template-columns: 64px 18px minmax(0, 1fr); gap: 0 10px;
+    margin: 0; padding-bottom: 12px; position: relative;
+  }
+  .timeline > li:not(:last-child)::before {
+    content: ""; position: absolute; left: 82px; top: 20px; bottom: 0; border-left: 1px solid var(--line);
+  }
+  .timeline time { font: 11px/20px var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+  .timeline .title { font-weight: 600; line-height: 20px; color: var(--c); }
+  .timeline .stage .title, .timeline .commands .title { font-weight: 400; color: var(--muted); }
+  .timeline .extra { font-size: 12.5px; line-height: 1.5; color: var(--muted); }
+  .timeline .commands { font-size: 12px; }
+  .timeline .commands .mark { border-color: transparent; }
+  .timeline summary { cursor: pointer; color: var(--muted); line-height: 20px; }
+  .timeline details ol { list-style: none; margin: 6px 0 0; padding: 0; }
+  .timeline details li { margin: 0 0 4px; font-size: 12px; line-height: 1.5; }
+  .timeline .failed { color: var(--changes); font-weight: 600; }
   .muted-note { color: var(--faint); font-size: 13px; }
   /* Overview: every step's "## Summary", in reading order. */
   .steps { list-style: none; padding: 0; margin: 0 0 24px; }
@@ -473,10 +506,10 @@
     return `<div class="round"${why}><span class="r">R${n}</span>${cells}</div>`;
   };
 
-  const isRerun = (reason) => !!reason && reason.trim().toLowerCase() !== 'first review';
+  const isRerun = (reason) => !!reason && !/^first (build|review)$/i.test(reason.trim());
   const whyLine = (n, reason) => `<div class="round-why">↻ R${n}: ${esc(reason)}</div>`;
 
-  // Re-run reasons show under their chips everywhere; detail (drawer overview) also shows "first review".
+  // Re-run reasons show under their chips everywhere; detail (drawer overview) also shows why the first one ran.
   const roundsHtml = (job, detail = false) => {
     const rounds = job.rounds ?? [];
     if (!rounds.length) return '';
@@ -518,6 +551,7 @@
         ${job.note && !done ? `<p class="note">${esc(job.note)}</p>` : ''}
         ${job.branch ? `<div class="branch">${esc(job.branch)}</div>` : ''}
         ${roundsHtml(job)}
+        ${trailHtml(job)}
         <div class="meta">
           <span>${elapsed(job)}</span>
           ${job.risk ? `<span title="risk · surfaces (picks the reviewers)">${esc(job.risk)}${job.surfaces.length ? ` · ${esc(job.surfaces.join(', '))}` : ''}</span>` : ''}
@@ -581,20 +615,44 @@
       <th class="n">Output</th><th class="n">Cost</th></tr>${rows}</table>`;
   };
 
-  const eventText = ({ kind, detail: d }) => {
-    if (kind === 'command') return `<code>${esc(d.command)}</code>${d.ok ? '' : ' <b>failed</b>'}`;
-    if (kind === 'denial') return `${esc(d.reason)}<br><code>${esc(d.call)}</code>`;
-    if (kind === 'human_decision') return `<b>${esc(d.name)}</b> ${esc(d.text)}`;
-    return `${esc(d.to.stage)}${d.to.waiting ? ` · waiting: ${esc(d.to.waiting)}` : ''}${d.note ? ` · ${esc(d.note)}` : ''}`;
+  const MARKS = { good: '✓', warn: '↻', bad: '×', human: '!', decision: '★', active: '›', merged: '✓', stopped: '■', none: '·' };
+  const mark = (tone) => `<span class="mark" aria-hidden="true">${MARKS[tone]}</span>`;
+
+  // One mark per finished step, decision or refusal, in the order they happened.
+  const trailHtml = (job) => (job.trail?.length
+    ? `<div class="trail" role="img" aria-label="${esc(job.trail.map((t) => t.title).join(', then '))}">${job.trail
+      .map((t) => `<span class="tone ${t.tone}" title="${esc(t.title)}">${mark(t.tone)}</span>`).join('')}</div>`
+    : '');
+
+  const LEGEND = [
+    ['active', 'stage started'], ['good', 'agent or checks done'], ['warn', 'needs another try'],
+    ['bad', 'refused or blocked'], ['human', 'waiting for you'], ['decision', 'your decision'], ['merged', 'merged'],
+  ];
+
+  const commandsHtml = ({ agent, commands }, key) => {
+    const failed = commands.filter((c) => !c.ok).length;
+    return `<details data-key="${esc(key)}"><summary>${esc(agent)} ran ${commands.length} command${commands.length === 1 ? '' : 's'}${
+      failed ? ` · <span class="failed">${failed} failed</span>` : ''}</summary><ol>${commands
+      .map((c) => `<li><code>${esc(c.command)}</code>${c.ok ? '' : ' <span class="failed">failed</span>'}</li>`).join('')}</ol></details>`;
   };
 
-  const eventsHtml = (events) => {
-    if (!events?.length) return '';
-    const refused = events.filter((e) => e.kind === 'denial').length;
-    const rows = events.map((e) => `<tr><td>${esc(new Date(e.ts).toLocaleTimeString())}</td>
-      <td>${esc(e.agent ?? '—')}</td><td>${esc(e.kind.replace('_', ' '))}</td><td>${eventText(e)}</td></tr>`).join('');
-    return `<details class="audit"><summary>Audit log · ${events.length} events · ${refused} refused</summary>
-      <table><tr><th>Time</th><th>Who</th><th>What</th><th>Detail</th></tr>${rows}</table></details>`;
+  const timelineHtml = (items) => {
+    if (!items?.length) return '';
+    let day = new Date(items[0].ts).toDateString();
+    const rows = items.map((item) => {
+      const at = new Date(item.ts);
+      const date = at.toDateString() === day ? '' : `${at.toLocaleDateString()} `;
+      day = at.toDateString();
+      const facts = item.kind === 'agent' && item.endedAt
+        ? [formatDuration(toDate(item.startedAt), at), formatCost(item.costUsd)].filter(Boolean).join(' · ')
+        : item.text;
+      const body = item.kind === 'commands' ? commandsHtml(item, item.ts)
+        : `<div class="title">${esc(item.title)}</div>${facts ? `<div class="extra">${esc(facts)}</div>` : ''}${
+          item.code ? `<div class="extra"><code>${esc(item.code)}</code></div>` : ''}`;
+      return `<li class="tone ${item.tone} ${item.kind}"><time datetime="${esc(item.ts)}">${date}${esc(at.toLocaleTimeString([], { hour12: false }))}</time>${mark(item.tone)}<div>${body}</div></li>`;
+    }).join('');
+    const legend = LEGEND.map(([tone, label]) => `<span class="tone ${tone}">${mark(tone)}${label}</span>`).join('');
+    return `<h2>Timeline</h2><div class="legend">${legend}</div><ol class="timeline">${rows}</ol>`;
   };
 
   const stepsHtml = (files, textOf) => {
@@ -603,7 +661,7 @@
       .map(({ path, text }) => ({ path, text, summary: summaryOf(text) }))
       .filter((s) => s.summary);
     if (!steps.length) return '';
-    return `<h2>What happened</h2><ol class="steps">${steps.map(({ path, text, summary }) => {
+    return `<h2>What each step reported</h2><ol class="steps">${steps.map(({ path, text, summary }) => {
       const round = /^round-(\d+)\/(?:review-)?(\w+)\.md$/.exec(path);
       const label = round ? `R${round[1]} ${round[2]}` : path.replace(/\.md$/, '');
       return `<li><button type="button" class="step" data-file="${esc(path)}">
@@ -628,16 +686,9 @@
         ${job.risk ? `<dt>routing</dt><dd>risk ${esc(job.risk)} · ${esc(job.surfaces.join(', ') || 'no surfaces')} → ${Object.entries(job.reviewers ?? {}).map(([r, m]) => `${esc(r)} <small class="muted-note">${esc(m)}</small>`).join(', ') || 'no reviewer'}</dd>` : ''}
         ${job.rounds?.length ? `<dt>reviews</dt><dd>${roundsHtml(job, true)}</dd>` : ''}
       </dl>
+      ${timelineHtml(audit?.timeline)}
       ${steps}
-      ${usageHtml(audit)}
-      ${eventsHtml(audit?.events)}`;
-  };
-
-  // Open the most useful file first: the decision, else the latest review, else the spec.
-  const defaultPath = (job) => {
-    const paths = job.files.map((f) => f.path);
-    const preferred = ['decision.md', ...paths.filter((p) => p.startsWith('round-')).sort().reverse(), 'spec.md', 'task.md'];
-    return preferred.find((p) => paths.includes(p)) ?? OVERVIEW;
+      ${usageHtml(audit)}`;
   };
 
   const renderDrawer = async () => {
@@ -689,10 +740,10 @@
       : banner + markdown(textOf[openPath] ?? '');
     if (body !== openRender) {
       openRender = body;
-      const auditOpen = $('d-doc').querySelector('.audit')?.open;
+      const open = [...$('d-doc').querySelectorAll('details[open]')].map((d) => d.dataset.key);
       $('d-doc').innerHTML = body || '<p class="muted-note">Nothing written yet.</p>';
-      // A live job adds events on every poll; keep the log open while someone reads it.
-      if (auditOpen) $('d-doc').querySelector('.audit')?.setAttribute('open', '');
+      // A live job adds events on every poll; keep what someone opened open.
+      for (const d of $('d-doc').querySelectorAll('details')) d.open = open.includes(d.dataset.key);
     }
   };
 
@@ -700,7 +751,7 @@
     const job = jobs.find((j) => j.id === id);
     if (!job) return;
     openJobId = id;
-    openPath = defaultPath(job);
+    openPath = OVERVIEW;
     openRender = '';
     $('d-doc-scroll').scrollTop = 0;
     await renderDrawer();

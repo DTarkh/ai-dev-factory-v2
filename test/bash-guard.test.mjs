@@ -124,13 +124,42 @@ test("rm -rf and .env are refused", () => {
   assert.equal(bash(root, undefined, "rm -r -f node_modules"), 2);
   assert.equal(bash(root, undefined, "ls && rm -R --force dist"), 2);
   assert.equal(bash(root, undefined, "rm --recursive --force dist"), 2);
-  assert.equal(bash(root, undefined, "rm -r dist && rm -f a.txt"), 0);
+  assert.equal(
+    bash(root, "ai-factory:builder", `cd ${ws} && rm -r dist && rm -f a.txt`),
+    0,
+  );
   assert.equal(bash(root, undefined, "npm run perform -- -rf"), 0);
   assert.equal(bash(root, "ai-factory:builder", `cd ${ws} && cat .env`), 2);
   assert.equal(
     bash(root, "ai-factory:builder", `cd ${ws} && cp .env.example x`),
     0,
   );
+});
+
+test("Bash writes follow the same scope as Write and Edit", () => {
+  const { root, ws, dir } = project({ lockedTests: ["test/a.test.js"] });
+  mkdirSync(join(dir, "round-1"));
+  writeFileSync(join(dir, "round-1", "review.md"), "VERDICT: CHANGES\n");
+  const [builder, reviewer] = ["ai-factory:builder", "ai-factory:reviewer"];
+  const cases = [
+    [undefined, `sed -i '' 's/a/b/' ${dir}/status.json`, 0],
+    [undefined, `sed -i '' 's/CHANGES/PASS/' ${dir}/round-1/review.md`, 2],
+    [undefined, `rm ${dir}/round-1/*`, 2],
+    [undefined, `rm -r ${dir}/round-1`, 2],
+    [undefined, `echo x > ${root}/src.js`, 2],
+    [builder, `cd ${ws} && sed -i '' 's/a/b/' src/a.js`, 0],
+    [builder, `W=${ws}; echo x > $W/test/a.test.js`, 2],
+    [builder, `rm ${ws}/test/*.js`, 2],
+    [builder, `cd ${ws} && cp x.js test/b.test.js`, 0],
+    [builder, `echo 'VERDICT: PASS' > ${dir}/round-1/review.md`, 2],
+    [reviewer, `cat > ${dir}/round-1/review.md <<'EOF'\nVERDICT: PASS\nEOF`, 0],
+    [reviewer, `cd ${ws} && echo x > src/a.js`, 2],
+    [reviewer, `cp /tmp/x.png ${dir}/round-1/x.png`, 0],
+    [reviewer, "echo x > /tmp/aif-notes.txt", 0],
+    [reviewer, "cat list | xargs rm", 2],
+  ];
+  for (const [agent, command, code] of cases)
+    assert.equal(bash(root, agent, command), code, `${agent}: ${command}`);
 });
 
 test("merge gate: approval, CI, this PR only, no --admin", () => {

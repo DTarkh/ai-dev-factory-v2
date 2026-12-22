@@ -150,15 +150,18 @@ gets a spec, a build and your checks, and only risky work gets every step.
   and the branch must contain the latest base branch, before a merge.
 - **CI fixes.** When CI fails on the PR, a fixer agent finds and fixes the cause.
 - **Parallel jobs.** Each job has its own worktree, branch and ports.
-- **Guardrails.** Each agent writes only its own file. Agents can't push, force-push,
+- **Guardrails.** Each agent writes only its own file, with the file tools or from Bash. Agents can't push, force-push,
   merge, or read `.env` files. Commits that delete or skip tests, add suppressions or
   loosen check config are refused unless the spec or you allow it.
 - **Dashboard.** Jobs move across stages live, with each review round and every file
-  an agent wrote. Each project gets its own port, from 4173 up. The board stops by itself
+  an agent wrote. Each job has a timeline in the order things happened: green for finished
+  work, orange for another try, red for a refused call, pink when it waits for you, yellow
+  for your decisions. Each project gets its own port, from 4173 up. The board stops by itself
   15 minutes after its last tab closes.
 - **Audit log.** Hooks record every job in SQLite, `.ai-factory/data/factory.db`: each
   agent's run with its tokens and estimated cost, each command, each refused call with the
-  reason, each stage change and each of your decisions. The dashboard shows it per job.
+  reason, each stage change and each of your decisions. The dashboard shows it per job,
+  and you can [query it](#look-inside-the-audit-log) with any SQLite tool.
   Costs are estimates at Claude API list prices; a subscription is billed differently.
 
 ## How it works
@@ -224,6 +227,29 @@ or edit the file.
 | `ci.required`, `ci.waitMinutes` | wait for the PR's CI                                      | `true`, `10`         |
 | `review.browser`                | compare UI changes with the old version in a browser      | `false`              |
 | `limits`                        | gate failures, review rounds, CI fixes, automatic reworks, test disputes | `3`, `2`, `3`, `2`, `2` |
+
+### Look inside the audit log
+
+The database is a plain SQLite file in your project. Run these in the project's root, or
+open the file in any SQLite viewer. Only read it: the hooks write it.
+
+```bash
+# What each agent cost, per job
+sqlite3 -box .ai-factory/data/factory.db "select job_id, agent, round, verdict, round(cost_usd, 2) cost from steps order by id"
+
+# Everything that happened in the latest job, in order
+sqlite3 -box .ai-factory/data/factory.db "select ts, kind, substr(detail_json, 1, 100) detail from events where job_id = (select id from jobs order by started_at desc limit 1) order by id"
+
+# Every refused call
+sqlite3 -box .ai-factory/data/factory.db "select ts, job_id, detail_json from events where kind = 'denial'"
+```
+
+| Table       | One row per                                                                  |
+| ----------- | ---------------------------------------------------------------------------- |
+| `jobs`      | job: title, risk, stage, PR, times                                           |
+| `steps`     | agent run: model, tokens, cost, verdict                                      |
+| `events`    | command, refused call, stage change or decision of yours                     |
+| `artifacts` | file kept when a job reaches its PR or ends: task, spec, reviews, the diff   |
 
 ### Safety
 

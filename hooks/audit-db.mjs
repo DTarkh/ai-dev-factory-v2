@@ -163,24 +163,47 @@ const agentRows = (db, jobId) =>
     )
     .all(jobId);
 
-// What the dashboard shows for one job.
+const history = (db, jobId, commands) => ({
+  steps: db
+    .prepare(
+      `select agent, round, verdict, cost_usd as costUsd, started_at as startedAt,
+              ended_at as endedAt
+       from steps where job_id = ? and agent <> 'orchestrator' order by id`,
+    )
+    .all(jobId),
+  events: db
+    .prepare(
+      `select e.ts, e.kind, e.detail_json, s.agent from events e
+       left join steps s on s.id = e.step_id
+       where e.job_id = ? and (? or e.kind <> 'command') order by e.id`,
+    )
+    .all(jobId, commands ? 1 : 0)
+    .map(({ detail_json, ...event }) => ({
+      ...event,
+      detail: JSON.parse(detail_json),
+    })),
+});
+
+// Everything recorded for one job.
 export const jobAudit = (root, jobId) =>
   readDb(
     root,
-    (db) => ({
-      agents: agentRows(db, jobId),
-      events: db
-        .prepare(
-          `select e.ts, e.kind, e.tool, e.detail_json, s.agent from events e
-           left join steps s on s.id = e.step_id where e.job_id = ? order by e.id`,
-        )
-        .all(jobId)
-        .map(({ detail_json, ...event }) => ({
-          ...event,
-          detail: JSON.parse(detail_json),
-        })),
-    }),
-    { agents: [], events: [] },
+    (db) => ({ agents: agentRows(db, jobId), ...history(db, jobId, true) }),
+    { agents: [], steps: [], events: [] },
+  );
+
+// Map of job id → its steps and events without the commands, for the board's cards.
+export const jobHistories = (root) =>
+  readDb(
+    root,
+    (db) =>
+      new Map(
+        db
+          .prepare("select id from jobs")
+          .all()
+          .map(({ id }) => [id, history(db, id, false)]),
+      ),
+    new Map(),
   );
 
 // Map of job id → { costUsd, partial }. partial: some step used a model with no known price.

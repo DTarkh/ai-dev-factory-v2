@@ -100,7 +100,7 @@ test("cost and audit log come from the database; without one, both are empty", a
       )
     ).json();
   try {
-    assert.deepEqual(await audit(), { agents: [], events: [] });
+    assert.deepEqual(await audit(), { agents: [], timeline: [] });
     withDb(root, (db) =>
       db.exec(`
         insert into jobs (id, stage, started_at) values ('j1', 'review', 't0');
@@ -113,20 +113,16 @@ test("cost and audit log come from the database; without one, both are empty", a
     );
     const [job] = buildBoard(root).jobs;
     assert.deepEqual([job.costUsd, job.costPartial], [1.75, false]);
-    const { agents, events } = await audit();
+    assert.deepEqual(
+      job.trail.map((t) => t.title),
+      ["builder is working", "reviewer is working"],
+    );
+    const { agents, timeline } = await audit();
+    assert.ok(timeline.some((t) => t.commands?.[0].command === "npm test"));
     assert.deepEqual(
       agents.map((a) => a.agent),
       ["orchestrator", "builder"],
     );
-    assert.deepEqual(events, [
-      {
-        ts: "t1",
-        kind: "command",
-        tool: null,
-        agent: "builder",
-        detail: { command: "npm test", ok: true },
-      },
-    ]);
     withDb(root, (db) =>
       db.exec("update steps set cost_usd = null where agent = 'builder'"),
     );
