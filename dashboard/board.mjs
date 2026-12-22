@@ -9,6 +9,8 @@ const TYPES = {
   ".md": "text/markdown; charset=utf-8",
   ".json": "application/json; charset=utf-8",
 };
+// Every response names its project, so `serve.mjs start` can tell its own board from others.
+export const ROOT_HEADER = "x-ai-factory-root";
 const jobsDir = (root) => join(root, ".ai-factory", "data", "jobs");
 
 const readJson = (path) => {
@@ -112,6 +114,7 @@ export function handler(root) {
     const send = (code, type, body) => {
       res.writeHead(code, {
         "content-type": type,
+        [ROOT_HEADER]: encodeURIComponent(root),
         "cache-control": "no-store",
       });
       res.end(body);

@@ -150,7 +150,8 @@ can't be gamed and actions that can't go out of bounds.
   merge, or read `.env` files. Commits that delete or skip tests, add suppressions or
   loosen check config are refused unless the spec or you allow it.
 - **Dashboard.** Jobs move across stages live, with each review round and every file
-  an agent wrote.
+  an agent wrote. Each project gets its own port, from 4173 up. The board stops by itself
+  15 minutes after its last tab closes.
 
 ## How it works
 

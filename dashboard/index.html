@@ -824,6 +824,8 @@
 
   const loop = async () => {
     if (!document.hidden) await refresh();
+    // The server stops when idle; a hidden tab still counts as in use.
+    else await fetch(BOARD, { method: 'HEAD' }).catch(() => {});
     setTimeout(loop, POLL_MS);
   };
 

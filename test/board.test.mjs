@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { execFile, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { join } from "node:path";
 import { test } from "node:test";
 
@@ -93,6 +94,68 @@ test("serve.mjs start prints the URL; stop stops it", async () => {
     }).stdout.trim(),
     "stopped",
   );
+});
+
+const SERVE = join(PLUGIN, "dashboard", "serve.mjs");
+// Async, so a server inside this process can answer while the script runs.
+const serve = (cwd, args, env = {}) =>
+  new Promise((done) =>
+    execFile(
+      "node",
+      [SERVE, ...args],
+      { cwd, env: { ...process.env, ...env } },
+      (err, stdout, stderr) =>
+        done({ status: err ? err.code : 0, stdout: stdout.trim(), stderr }),
+    ),
+  );
+
+test("two projects get their own boards; a second start reuses the first", async () => {
+  const [a, b] = [repoWithJob(), repoWithJob()];
+  try {
+    const first = await serve(a, ["start"]);
+    const second = await serve(b, ["start"]);
+    assert.equal(first.status, 0, first.stderr);
+    assert.equal(second.status, 0, second.stderr);
+    assert.notEqual(first.stdout, second.stdout);
+    assert.equal((await serve(a, ["start"])).stdout, first.stdout);
+    assert.equal((await serve(b, ["start"])).stdout, second.stdout);
+  } finally {
+    await serve(a, ["stop"]);
+    await serve(b, ["stop"]);
+  }
+});
+
+test("start refuses a port another server uses", async () => {
+  const other = createServer((_, res) => res.end("my app"));
+  await new Promise((done) => other.listen(0, "127.0.0.1", done));
+  try {
+    const start = await serve(repoWithJob(), [
+      "start",
+      String(other.address().port),
+    ]);
+    assert.equal(start.status, 1);
+    assert.match(start.stderr, /in use/);
+  } finally {
+    other.close();
+  }
+});
+
+test("requests keep the board running; without them it stops and removes its pid file", async () => {
+  const root = repoWithJob();
+  const pidFile = join(root, ".ai-factory", "data", "board.pid");
+  const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+  const start = await serve(root, ["start"], {
+    AI_FACTORY_BOARD_IDLE_MS: "1500",
+  });
+  assert.equal(start.status, 0, start.stderr);
+  for (let i = 0; i < 8; i++) {
+    await wait(300);
+    assert.equal((await fetch(start.stdout, { method: "HEAD" })).status, 200);
+  }
+  for (let i = 0; i < 50 && existsSync(pidFile); i++) await wait(100);
+  assert.ok(!existsSync(pidFile));
+  await wait(100);
+  await assert.rejects(fetch(start.stdout));
 });
 
 test("the board has a column for every stage the job skill writes", () => {
