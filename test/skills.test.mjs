@@ -57,6 +57,10 @@ test("job skill: user-invoked, uses the agents and intent refine, no diagrams", 
   assert.match(front(text), /stop <job-id> \| clean/);
   for (const step of ["### 12. Clean up", "### 13. Stop", "### 14. Clean"])
     assert.ok(text.includes(step), step);
+  const review = text.split("### 6. Review")[1].split("### 7. Decision")[0];
+  assert.ok(review.includes("Glob `JOB/round-N/*.png`"));
+  assert.match(review, /BROWSER: FAILED:/);
+  assert.match(review, /Second time → step 7\.3/);
   assert.doesNotMatch(text, /node scripts\/|workspaces\/|board\.json/);
   for (const pattern of HUMAN_ONLY) assert.doesNotMatch(text, pattern);
 });

@@ -51,6 +51,14 @@ test("builder runs formatters and linters before handing over", () => {
   assert.match(read("builder"), /FORMAT/);
 });
 
+test("reviewer reports the browser check; the approver passes on a failed one", () => {
+  const text = read("reviewer");
+  assert.match(text, /^VERDICT: PASS\nBROWSER: DONE$/m);
+  for (const line of ["BROWSER: FAILED: <the command>", "BROWSER: OFF"])
+    assert.ok(text.includes(line), line);
+  assert.match(read("approver"), /BROWSER: FAILED/);
+});
+
 test("agents that start a dev server can stop it", () => {
   for (const name of ["builder", "reviewer"])
     assert.match(read(name), /^tools: .*\bTaskStop\b/m, name);

@@ -46,7 +46,7 @@ You orchestrate one job. You run commands, write job files and spawn agents. You
 | `tests-red.md`                | you                                            | `RED: CONFIRMED`, `RED: MISSING` or `RED: NONE` |
 | `build.md`                    | builder (`## Round N`)                         | `BUILD: DONE` or `BUILD: BLOCKED`               |
 | `round-N/checks.md`           | you                                            | `GATE: PASS` or `GATE: FAIL`                    |
-| `round-N/review.md`           | reviewer                                       | `VERDICT: PASS` or `VERDICT: CHANGES`           |
+| `round-N/review.md`           | reviewer                                       | `VERDICT: PASS` or `VERDICT: CHANGES`; line 2 `BROWSER: DONE`, `BROWSER: FAILED: <reason>` or `BROWSER: OFF` |
 | `decision.md`                 | approver                                       | `APPROVE` or `ESCALATE`                         |
 | `pr-body.md`, `pr-reviews.md` | you                                            | —                                               |
 | `ci.md`                       | you                                            | `CI: PASS`, `CI: FAIL`, `CI: NONE` or `CI: OFF` |
@@ -281,14 +281,19 @@ First, every run: step 11 (sync and clean up). Then:
 1. Stage `review`, note `review round N`.
 2. Spawn `ai-factory:reviewer` with model `reviewerModel`: "Review round N." In a CI-fix round, add: "Round N is a CI fix round."
 3. `JOB/round-N/review.md` missing → spawn once more.
-4. Set `reviews.reviewer` to the verdict.
-5. `PASS` → step 7. A CI-fix round with `PASS` → step 8.2.
-6. `CHANGES`, in a CI-fix round → step 7.
-7. `CHANGES`, and fewer than `LIMITS.reviewRounds` review rounds since the last build start or rework:
+4. `JOB/context.md` says `BROWSER: yes` and `surfaces` include `ui` → check that the reviewer used the browser:
+   1. Glob `JOB/round-N/*.png` and read line 2 of `review.md`.
+   2. A PNG exists, or line 2 is `BROWSER: FAILED:` with a command and its error → 6.5.
+   3. Otherwise, first time in this round → note `review round N: browser check missing`. Spawn a new `ai-factory:reviewer` with the prompt from 6.2 plus: "The last review of this round skipped the browser check. Do it and save the screenshots, or write the BROWSER: FAILED line." Then repeat 6.4.
+   4. Second time → step 7.3 with "the reviewer skipped the browser check twice".
+5. Set `reviews.reviewer` to the verdict.
+6. `PASS` → step 7. A CI-fix round with `PASS` → step 8.2.
+7. `CHANGES`, in a CI-fix round → step 7.
+8. `CHANGES`, and fewer than `LIMITS.reviewRounds` review rounds since the last build start or rework:
    1. Stage `build`, note `round N fixes`.
    2. Resume the builder: "The round N review is JOB/round-N/review.md. Fix every [must fix] finding, run FORMAT and CHECKS, commit, and add a ## Round N+1 section to build.md."
    3. Step 5 with N+1 and reason "fixes for round N review".
-8. `CHANGES` at the limit → step 7.
+9. `CHANGES` at the limit → step 7.
 
 ### 7. Decision
 

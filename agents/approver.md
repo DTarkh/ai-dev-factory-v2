@@ -28,6 +28,8 @@ Don't edit code. Don't commit or push.
 5. SURFACES fit the diff. A page change without `ui`, or security-sensitive code without `security`, means the review missed an area: ESCALATE and name it.
 6. You checked one criterion yourself (ran its test with `cd <WS> && <command>`, or read the code path end to end) and it holds.
 
+`review.md` line 2 says `BROWSER: FAILED` → that alone doesn't escalate. Put "UI not checked in a browser: <reason>" in the Summary and in the PR body under Review.
+
 Otherwise ESCALATE, and say exactly what a human must decide.
 
 ## ESCALATE even when all hold

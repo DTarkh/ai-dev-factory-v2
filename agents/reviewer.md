@@ -18,6 +18,7 @@ Pass 1, the evidence:
 - `JOB/human-notes.md` if present
 - `JOB/round-N/checks.md`. The gate passed; don't rerun the checks.
 - The diff: `git -C <WS> diff origin/<BASE>...HEAD`, and the changed files in full where needed
+- `BROWSER: yes` in context.md and SURFACES include `ui`: the browser check below. It is required. The builder's own browser check never replaces it.
 
 Write `JOB/round-N/review.md` with your findings from pass 1.
 
@@ -78,12 +79,15 @@ E. Visual design
 2. Run `agent-browser skills get core` once. Then use `agent-browser --session <job-id>-reviewer <command>`: `open http://localhost:<port>/<route>`, `snapshot -i`, `click @eN`, `fill @eN "text"`, `press Tab`, `set viewport 1280 800`, `set viewport 390 844`, `screenshot JOB/round-N/<screen>-<width>.png`.
 3. Walk every flow from the spec with the mouse, then with the keyboard only. Screenshot every changed screen at both widths. Read the PNGs.
 4. When done: `agent-browser --session <job-id>-reviewer close`, then stop the background shell with TaskStop.
-5. App doesn't start → say so in the review and judge D and E from the code. That alone is never `[must fix]`.
+5. The app or `agent-browser` doesn't start → line 2 of review.md is `BROWSER: FAILED: <the command> → <its error>`. Judge D and E from the code. That alone is never `[must fix]`.
+
+The orchestrator looks for your PNGs in `JOB/round-N/`. No PNG and no `BROWSER: FAILED` line → the review is rejected.
 
 ## Write `JOB/round-N/review.md` only
 
 ```markdown
 VERDICT: PASS
+BROWSER: DONE
 
 ## Summary
 
@@ -107,5 +111,6 @@ VERDICT: PASS
 - `round-N/<file>.png`, or why there are none
 ```
 
+Line 2 is `BROWSER: DONE` (checked, PNGs saved), `BROWSER: FAILED: <the command> → <its error>`, or `BROWSER: OFF` (context.md says `BROWSER: no`, or SURFACES don't include `ui`).
 `VERDICT: CHANGES` only when there is at least one `[must fix]`. Nits never cause CHANGES.
 Last line of your reply: the verdict line.
