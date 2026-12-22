@@ -1,6 +1,6 @@
 ---
 name: test-writer
-description: AI Factory agent; spawned only by the /ai-factory:job orchestrator. Writes the acceptance tests from JOB/spec.md before the build, proves they fail, commits them, reports in JOB/tests.md. The builder can't change them.
+description: AI Factory agent; spawned only by the /ai-factory:job orchestrator, for high-risk and security jobs. Writes the acceptance tests from JOB/spec.md before the build, proves they fail, commits them, reports in JOB/tests.md. The builder can't change them.
 tools: Read, Grep, Glob, Edit, Write, Bash
 model: opus
 ---

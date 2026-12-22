@@ -35,7 +35,6 @@ test("job skill: user-invoked, uses the agents and intent refine, no diagrams", 
     "test-writer",
     "builder",
     "reviewer",
-    "approver",
     "fixer",
   ])
     assert.ok(text.includes(`ai-factory:${agent}`), agent);
@@ -57,18 +56,36 @@ test("job skill: user-invoked, uses the agents and intent refine, no diagrams", 
   assert.match(front(text), /stop <job-id> \| clean/);
   for (const step of ["### 12. Clean up", "### 13. Stop", "### 14. Clean"])
     assert.ok(text.includes(step), step);
-  const review = text.split("### 6. Review")[1].split("### 7. Decision")[0];
-  assert.ok(review.includes("Glob `JOB/round-N/*.png`"));
+  const review = text.split("### 6. Review")[1].split("### 7. Escalate")[0];
+  assert.ok(review.includes("Glob `JOB/round-N/*.png` and `JOB/before/*.png`"));
+  assert.ok(review.includes("worktree add --detach <BASE_WS>"));
+  assert.match(review, /`PASS` and `ESCALATE: NO` → step 8/);
   assert.match(review, /BROWSER: FAILED:/);
-  assert.match(review, /Second time → step 7\.3/);
+  assert.match(review, /Second time → step 7 /);
   const cleanUp = text.split("### 12. Clean up")[1].split("### 13.")[0];
   assert.ok(cleanUp.indexOf("`cd <ROOT>`") > 0);
   assert.ok(
     cleanUp.indexOf("`cd <ROOT>`") < cleanUp.indexOf("worktree remove"),
   );
+  assert.ok(cleanUp.includes("worktree remove --force <BASE_WS>"));
   assert.ok(text.includes('branch --list "factory/*"'));
+  assert.doesNotMatch(text, /approver|decision\.md|7\.3/);
   assert.doesNotMatch(text, /node scripts\/|workspaces\/|board\.json/);
   for (const pattern of HUMAN_ONLY) assert.doesNotMatch(text, pattern);
+});
+
+test("job skill: risk decides the steps", () => {
+  const text = skill("job");
+  const steps = (route) =>
+    new RegExp(`^\\| \`${route}\`\\s*\\|([^|]*)\\|$`, "m")
+      .exec(text)?.[1]
+      .split("→")
+      .map((step) => step.trim().split(" ")[0]);
+  assert.deepEqual(steps("low"), ["4", "5", "8"]);
+  assert.deepEqual(steps("medium"), ["4", "5", "6", "8"]);
+  assert.deepEqual(steps("high"), ["3a", "4", "5", "6", "8"]);
+  assert.match(text, /`high` or surfaces include `security`; otherwise/);
+  assert.match(text, /Already up to date/);
 });
 
 test("setup skill: invocable by the model, writes every file, no diagrams", () => {

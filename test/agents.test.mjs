@@ -10,13 +10,12 @@ const AGENTS = [
   "test-writer",
   "builder",
   "reviewer",
-  "approver",
   "fixer",
 ];
 const read = (name) =>
   readFileSync(join(PLUGIN, "agents", `${name}.md`), "utf8");
 
-test("agents: exactly six, with valid frontmatter", () => {
+test("agents: exactly five, with valid frontmatter", () => {
   assert.deepEqual(
     readdirSync(join(PLUGIN, "agents")).sort(),
     AGENTS.map((a) => `${a}.md`).sort(),
@@ -51,12 +50,26 @@ test("builder runs formatters and linters before handing over", () => {
   assert.match(read("builder"), /FORMAT/);
 });
 
-test("reviewer reports the browser check; the approver passes on a failed one", () => {
+test("reviewer: three protocol lines, a before/after comparison, escalation rules", () => {
   const text = read("reviewer");
-  assert.match(text, /^VERDICT: PASS\nBROWSER: DONE$/m);
-  for (const line of ["BROWSER: FAILED: <the command>", "BROWSER: OFF"])
-    assert.ok(text.includes(line), line);
-  assert.match(read("approver"), /BROWSER: FAILED/);
+  assert.match(text, /^VERDICT: PASS\nBROWSER: DONE\nESCALATE: NO$/m);
+  for (const part of [
+    "BROWSER: FAILED: <the command>",
+    "BROWSER: OFF",
+    "ESCALATE: <question>",
+    "JOB/before/<screen>-<width>.png",
+    "PORTS.base",
+    "## Before and after",
+    "touches auth, permissions, payments or identity",
+  ])
+    assert.ok(text.includes(part), part);
+});
+
+test("builder writes the PR text, and its own tests when there are no locked ones", () => {
+  const text = read("builder");
+  assert.match(text, /^## `JOB\/pr-body\.md`$/m);
+  assert.match(text, /^### PR title$/m);
+  assert.match(text, /No `JOB\/tests\.md` → write the tests yourself/);
 });
 
 test("agents that start a dev server can stop it", () => {

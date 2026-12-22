@@ -162,12 +162,12 @@ test("merge gate: approval, CI, this PR only, no --admin", () => {
     2,
   );
   assert.equal(
-    bash(root, "ai-factory:approver", `gh pr merge ${PR} --squash`, GREEN),
+    bash(root, "ai-factory:reviewer", `gh pr merge ${PR} --squash`, GREEN),
     2,
   );
 });
 
-test("merge gate: autoMerge lets the approver's APPROVE merge", () => {
+test("merge gate: autoMerge needs the latest round's review to pass without a question", () => {
   const { root, dir } = pushed();
   writeFileSync(
     join(root, ".ai-factory", "config.json"),
@@ -177,8 +177,26 @@ test("merge gate: autoMerge lets the approver's APPROVE merge", () => {
       commands: { checks: [] },
     }),
   );
-  writeFileSync(join(dir, "decision.md"), "APPROVE\n");
-  assert.equal(bash(root, undefined, `gh pr merge ${PR} --squash`, GREEN), 0);
+  const merge = () => bash(root, undefined, `gh pr merge ${PR} --squash`, GREEN);
+  const review = (round, text) => {
+    mkdirSync(join(dir, `round-${round}`), { recursive: true });
+    writeFileSync(join(dir, `round-${round}`, "review.md"), text);
+  };
+  assert.equal(merge(), 2, "no review: a low-risk job waits for a human");
+  review(9, "VERDICT: PASS\nBROWSER: OFF\nESCALATE: NO\n");
+  assert.equal(merge(), 0);
+  for (const text of [
+    "VERDICT: PASS\nBROWSER: OFF\nESCALATE: Is the new dependency fine?\n",
+    "VERDICT: PASS\nBROWSER: OFF\nESCALATE: NO tests cover it, is that fine?\n",
+    "VERDICT: CHANGES\nBROWSER: OFF\nESCALATE: NO\n",
+    "VERDICT: PASS\n",
+  ]) {
+    review(10, text);
+    assert.equal(merge(), 2, text);
+  }
+  mkdirSync(join(dir, "round-11"));
+  review(10, "VERDICT: PASS\nBROWSER: OFF\nESCALATE: NO\n");
+  assert.equal(merge(), 2, "round 11 has no review yet");
 });
 
 test("merge gate: base moved, unpushed or dirty worktree", () => {

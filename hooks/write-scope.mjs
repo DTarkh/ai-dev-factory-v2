@@ -31,8 +31,8 @@ const AGENT_FILES = [
   "spec.md",
   "tests.md",
   "build.md",
+  "pr-body.md",
   "ci-fix.md",
-  "decision.md",
 ];
 const isReview = (file) => /^round-\d+\/review\.md$/.test(file ?? "");
 
@@ -71,8 +71,9 @@ switch (agent) {
     break;
   case "builder":
     only(
-      jobFile === "build.md" || (inWorktree && !lockedTest),
-      "files in the worktree that aren't locked acceptance tests, and JOB/build.md",
+      ["build.md", "pr-body.md"].includes(jobFile) ||
+        (inWorktree && !lockedTest),
+      "files in the worktree that aren't locked acceptance tests, JOB/build.md and JOB/pr-body.md",
     );
     break;
   case "fixer":
@@ -83,9 +84,6 @@ switch (agent) {
     break;
   case "reviewer":
     only(isReview(jobFile), "JOB/round-N/review.md");
-    break;
-  case "approver":
-    only(jobFile === "decision.md", "JOB/decision.md");
     break;
   default:
     block(

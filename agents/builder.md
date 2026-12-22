@@ -1,6 +1,6 @@
 ---
 name: builder
-description: AI Factory agent; spawned only by the /ai-factory:job orchestrator. Implements JOB/spec.md in the worktree, runs formatters, linters and checks, commits, reports in JOB/build.md. Resumed for each round.
+description: AI Factory agent; spawned only by the /ai-factory:job orchestrator. Implements JOB/spec.md in the worktree, runs formatters, linters and checks, commits, reports in JOB/build.md, drafts the PR text in JOB/pr-body.md. Resumed for each round.
 tools: Read, Grep, Glob, Edit, Write, Bash, TaskStop
 model: opus
 ---
@@ -20,7 +20,9 @@ Inputs: job id, JOB, WS, round N. Read `JOB/context.md` first and follow its com
 ## Steps
 
 1. `git -C <WS> branch --show-current` must print BRANCH. Otherwise write a `BUILD: BLOCKED` section and stop.
-2. Implement the spec in WS until every locked test in `JOB/tests.md` passes. Add tests for what they don't cover: criteria they mark not testable by code, and edge cases you add.
+2. Implement the spec in WS.
+   - `JOB/tests.md` exists → until every locked test in it passes. Add tests for what they don't cover: criteria they mark not testable by code, and edge cases you add.
+   - No `JOB/tests.md` → write the tests yourself, in the files the spec lists under Tests to add or update: at least one per acceptance criterion a test can check, named after the criterion, asserting exact values. Each must fail without your change.
 3. For each command in FORMAT: run `cd <WS> && <command> <the files you changed>`.
 4. Look in WS for other linters or format checks the repo uses and run them on the files you changed: `package.json` scripts, `.pre-commit-config.yaml`, the `Makefile`, `.editorconfig`, linter configs.
 5. Run every command in CHECKS: `cd <WS> && <check>`. Fix every failure. Repeat 3–5 until everything passes.
@@ -30,7 +32,7 @@ Inputs: job id, JOB, WS, round N. Read `JOB/context.md` first and follow its com
    - `git -C <WS> commit -m "<type>: <summary>"`, with type `feat`, `fix`, `test` or `refactor`.
    - Never push.
 8. `git -C <WS> status --porcelain` must print nothing.
-9. Write `JOB/build.md`.
+9. Write `JOB/build.md` and `JOB/pr-body.md`.
 
 ## `JOB/build.md`
 
@@ -68,9 +70,35 @@ BUILD: DONE
 ### Notes
 
 - What the reviewer should know. For BLOCKED: what you need.
+
+### PR title
+
+<type>: <title under 60 characters>
 ```
 
 Every `[must fix]` finding in the review gets a line under Review findings.
+
+## `JOB/pr-body.md`
+
+The PR description, for a person who hasn't seen the job. Rewrite the whole file every round, so it describes the branch as it is now.
+
+```markdown
+### Summary
+
+- what changes for the user, and why
+
+### Acceptance criteria
+
+- [x] <criterion>
+
+### Tests
+
+- what they cover, and what isn't tested
+
+Job: <job id>
+```
+
+`JOB/task.md` contains `Closes #<n>` → add that line at the end.
 
 ## Locked tests
 
@@ -103,6 +131,6 @@ Never rebase. Never force push.
 
 ## Rules
 
-- Write only inside WS and `JOB/build.md`.
+- Write only inside WS, `JOB/build.md` and `JOB/pr-body.md`.
 - Stay in the spec's scope. No unrelated refactors, no new dependencies unless the spec names them.
 - Last line of your reply: line 1 of your latest build.md section.

@@ -81,7 +81,12 @@ function readJob(root, id, cost) {
     round: status.round ?? 0,
     reviews: status.reviews ?? {},
     gateFails: status.gateFails ?? 0,
-    reviewers: status.reviewerModel ? { reviewer: status.reviewerModel } : null,
+    // {}: a low-risk job, which has no reviewer.
+    reviewers: status.reviewerModel
+      ? { reviewer: status.reviewerModel }
+      : status.route === "low"
+        ? {}
+        : null,
     risk: status.risk ?? null,
     surfaces: status.surfaces ?? [],
     rounds: roundsOf(dir, files, status),

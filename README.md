@@ -1,9 +1,9 @@
 # AI Factory
 
 A Claude Code plugin that turns tasks into reviewed pull requests. It checks each task
-with you before any work starts. Then a spec writer, a test writer, a builder, a reviewer
-and an approver work on it in its own git worktree. Your checks and CI are the gates, and
-you approve the merge.
+with you before any work starts. Then a spec writer and a builder work on it in its own git
+worktree, with a reviewer and a test writer added when the risk calls for them. Your checks
+and CI are the gates, and you approve the merge.
 
 ## Quick start
 
@@ -116,17 +116,17 @@ advantage is structure, and the parts that matter are enforced by code, not by p
 | Risk                               | One agent                                    | AI Factory                                                                                                                   |
 | ---------------------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | Builds the wrong thing             | Guesses at open product questions            | Open decisions are settled with you before any code; you approve the spec                                                    |
-| Grades its own homework            | Writes the code and the tests that check it  | A separate test writer writes the acceptance tests first; they must fail before the build, and hooks lock them from the builder |
+| Grades its own homework            | Writes the code and the tests that check it  | From medium risk, a separate reviewer checks code and tests. At high risk, a test writer also writes the acceptance tests first; they must fail before the build, and hooks lock them from the builder |
 | Weakens tests to get green         | Can skip, delete or loosen tests and config  | Hooks refuse commits that delete tests, add `skip`/`only`, add suppressions or touch check config the spec doesn't name       |
 | "Tests pass" is a claim            | Reports its own results                      | The orchestrator runs your checks as the gate; CI must be green before the merge                                             |
-| Anchored review                    | Reviews what it remembers writing            | A fresh reviewer each round judges spec and diff first, then reads the builder's account                                     |
+| Anchored review                    | Reviews what it remembers writing            | From medium risk, a fresh reviewer each round judges spec and diff first, then reads the builder's account                                     |
 | One actor holds every permission   | Can write, approve, push and merge           | Separation of duties: each agent writes only its own file; only the orchestrator pushes; a code-enforced merge gate         |
 | Prompt injection from issues or CI logs | Can steer an agent that has full access | A hijacked agent still can't push, merge, force-push, read `.env` or write outside its scope                               |
 | Loops or gives up quietly          | No limits                                    | Limits on every retry loop, then it escalates to you with a specific question                                                |
 | "Trust me"                         | A chat transcript                            | Every handoff is a file in the job folder and every round is posted on the PR. An audit log records every command, refusal and decision |
 
-It costs more tokens per task than one agent, and it buys fewer wrong builds, tests that
-can't be gamed and actions that can't go out of bounds.
+It costs more tokens per task than one agent, so the steps follow the risk: a small change
+gets a spec, a build and your checks, and only risky work gets every step.
 
 ## Capabilities
 
@@ -136,13 +136,17 @@ can't be gamed and actions that can't go out of bounds.
   you the open product decisions in short rounds before any code is written.
 - **Spec before code.** Each task becomes a spec with acceptance criteria, risk and
   surfaces. You approve it, or it passes by your rule.
-- **Tests before code.** A test writer turns the criteria into tests and proves they fail.
+- **Steps by risk.** The spec rates each task. Low risk: build, checks, PR. Medium: a
+  reviewer too. High risk or security: acceptance tests before the build as well, and a
+  stronger reviewer. A low-risk change that goes past its spec gets a review anyway.
+- **Tests before code, for high risk.** A test writer turns the criteria into tests and proves they fail.
   The builder makes them pass but can't change them; it can dispute a wrong test, and the
   test writer answers.
 - **One reviewer for everything.** Correctness and tests, scope, security, UX and
-  accessibility, and visual design. It uses a real browser if you turn that on, and
-  runs on a stronger model for risky changes.
-- **Gates.** Your checks must pass before review and before the PR. CI must be green,
+  accessibility, and visual design. If you turn the browser on, it compares each changed
+  screen with the one before the change. It sends you what only a person should decide,
+  such as auth changes, new dependencies and data migrations.
+- **Gates.** Your checks must pass before review, and again when the base branch has moved. CI must be green,
   and the branch must contain the latest base branch, before a merge.
 - **CI fixes.** When CI fails on the PR, a fixer agent finds and fixes the cause.
 - **Parallel jobs.** Each job has its own worktree, branch and ports.
@@ -166,24 +170,25 @@ flowchart TD
     C -- ready --> S[Spec writer: spec.md]
     S --> SA{You approve the spec}
     SA -- change --> S
-    SA -- approve --> TW[Test writer: acceptance tests]
+    SA -- approve, low or medium risk --> B[Builder: code in the worktree]
+    SA -- approve, high risk --> TW[Test writer: acceptance tests]
     TW --> R{Tests fail before the build?}
     R -- no --> TW
-    R -- yes, tests locked --> B[Builder: code in the worktree]
+    R -- yes, tests locked --> B
     B -- test dispute --> TW
     B --> G{Gate: your checks}
     G -- fail, max 3 --> B
-    G -- pass --> RV[Reviewer: fresh each round]
+    G -- pass, low risk --> P[Merge base, push, open PR]
+    G -- pass, medium or high risk --> RV[Reviewer: fresh each round]
     RV -- changes, max 2 rounds --> B
-    RV -- pass --> A{Approver}
-    A -- escalate --> H[You: approve, rework or stop]
+    RV -- needs your decision --> H[You: approve, rework or stop]
     H -- rework --> B
-    A -- approve --> P[Merge base, push, open PR]
+    RV -- pass --> P
     H -- approve --> P
     P --> CI{CI}
     CI -- red, max 3 --> F[Fixer] --> G
     CI -- green --> M{Merge gate}
-    M -- you approve, or auto-merge --> D[Merged]
+    M -- you approve, or auto-merge after a review --> D[Merged]
 ```
 
 Hooks guard every step. They decide who may write which file, run which git command,
@@ -192,10 +197,9 @@ push, or merge.
 | Agent       | Model                          | Writes                                                       |
 | ----------- | ------------------------------ | ------------------------------------------------------------ |
 | spec-writer | Opus                           | `spec.md`: acceptance criteria, files, tests, risk, surfaces |
-| test-writer | Opus                           | locked acceptance tests that fail before the build, `tests.md` |
-| builder     | Opus                           | code and tests on branch `factory/<job-id>`, `build.md`      |
-| reviewer    | Sonnet; Opus for risky changes | `round-N/review.md`                                          |
-| approver    | Opus                           | `decision.md`: approve or escalate, PR title and body        |
+| test-writer | Opus                           | high risk only: locked acceptance tests that fail before the build, `tests.md` |
+| builder     | Opus                           | code and tests on branch `factory/<job-id>`, `build.md`, PR text |
+| reviewer    | Sonnet; Opus for high risk     | medium and high risk: `round-N/review.md`, with what you must decide |
 | fixer       | Opus                           | a CI fix, `ci-fix.md`                                        |
 
 The orchestrator runs the workflow itself: worktrees, checks, git, PR, CI and merge.
@@ -216,9 +220,9 @@ or edit the file.
 | `commands.dev`                  | dev server, with `{port}`                                 | detected or none     |
 | `sources`                       | task sources                                              | `[{"type":"local"}]` |
 | `checkpoints.spec`              | `always`, `high-risk` or `never`                          | `always`             |
-| `delivery.autoMerge`            | merge on green CI without asking                          | `false`              |
+| `delivery.autoMerge`            | merge reviewed jobs on green CI without asking; low-risk jobs wait for you | `false`              |
 | `ci.required`, `ci.waitMinutes` | wait for the PR's CI                                      | `true`, `10`         |
-| `review.browser`                | check UI changes in a browser                             | `false`              |
+| `review.browser`                | compare UI changes with the old version in a browser      | `false`              |
 | `limits`                        | gate failures, review rounds, CI fixes, automatic reworks, test disputes | `3`, `2`, `3`, `2`, `2` |
 
 ### Safety

@@ -27,7 +27,6 @@ const OUTPUT = {
   "test-writer": [() => "tests.md", /^TESTS: (\w+)/gm],
   builder: [() => "build.md", /^BUILD: (\w+)/gm],
   reviewer: [(round) => `round-${round}/review.md`, /^VERDICT: (\w+)/gm],
-  approver: [() => "decision.md", /^(APPROVE|ESCALATE)\b/gm],
   fixer: [() => "ci-fix.md", /^FIX: (\w+)/gm],
 };
 

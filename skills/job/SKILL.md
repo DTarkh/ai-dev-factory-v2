@@ -1,6 +1,6 @@
 ---
 name: job
-description: AI Factory orchestrator. Runs one job in this session: task check, spec, acceptance tests, build, gate, review, approval, PR, CI, merge.
+description: AI Factory orchestrator. Runs one job in this session: task check, spec, build, gate, PR, CI, merge, with acceptance tests and review by risk.
 argument-hint: <task id | "task text"> | next | approve <job-id> | rework <job-id> <note> | resume <job-id> | fix-ci <job-id> | stop <job-id> | clean | status | board
 disable-model-invocation: true
 ---
@@ -18,6 +18,7 @@ You orchestrate one job. You run commands, write job files and spawn agents. You
 - WORKTREES: the first entry of `permissions.additionalDirectories` in `<ROOT>/.claude/settings.local.json`.
 - JOB: `<ROOT>/.ai-factory/data/jobs/<job-id>`
 - WS: `<WORKTREES>/<job-id>` (absolute)
+- BASE_WS: `<WORKTREES>/<job-id>-base`, the code before the change. Exists only when step 6.2 made it.
 - BRANCH: `factory/<job-id>`. BASE: `CONFIG.baseBranch`. REPO: `CONFIG.repo`.
 - LIMITS: `CONFIG.limits`. Defaults: `gateFails` 3, `reviewRounds` 2, `ciFixes` 3, `autoReworks` 2, `testDisputes` 2.
 
@@ -46,9 +47,10 @@ You orchestrate one job. You run commands, write job files and spawn agents. You
 | `tests-red.md`                | you                                            | `RED: CONFIRMED`, `RED: MISSING` or `RED: NONE` |
 | `build.md`                    | builder (`## Round N`)                         | `BUILD: DONE` or `BUILD: BLOCKED`               |
 | `round-N/checks.md`           | you                                            | `GATE: PASS` or `GATE: FAIL`                    |
-| `round-N/review.md`           | reviewer                                       | `VERDICT: PASS` or `VERDICT: CHANGES`; line 2 `BROWSER: DONE`, `BROWSER: FAILED: <reason>` or `BROWSER: OFF` |
-| `decision.md`                 | approver                                       | `APPROVE` or `ESCALATE`                         |
-| `pr-body.md`, `pr-reviews.md` | you                                            | —                                               |
+| `round-N/review.md`           | reviewer                                       | `VERDICT: PASS` or `VERDICT: CHANGES`; line 2 `BROWSER: DONE`, `BROWSER: FAILED: <reason>` or `BROWSER: OFF`; line 3 `ESCALATE: NO` or `ESCALATE: <question>` |
+| `before/base.md`              | you                                            | —                                               |
+| `pr-body.md`                  | builder                                        | —                                               |
+| `pr-reviews.md`               | you                                            | —                                               |
 | `ci.md`                       | you                                            | `CI: PASS`, `CI: FAIL`, `CI: NONE` or `CI: OFF` |
 | `ci-fix.md`                   | fixer (`## Fix N`)                             | `FIX: DONE` or `FIX: BLOCKED`                   |
 
@@ -70,12 +72,13 @@ Agent files have `## Summary` after line 1. Decide from line 1. Read the Summary
   "workspace": "<WS>",
   "branch": "<BRANCH>",
   "baseBranch": "<BASE>",
-  "ports": { "builder": 5110, "reviewer": 5111 },
+  "ports": { "builder": 5110, "reviewer": 5111, "base": 5112 },
   "stage": "intake",
   "waiting": null,
   "intake": null,
   "risk": null,
   "surfaces": [],
+  "route": null,
   "reviewerModel": null,
   "lockedTests": [],
   "testsCommit": null,
@@ -98,10 +101,21 @@ Agent files have `## Summary` after line 1. Decide from line 1. Read the Summary
 
 Values:
 
-- `stage`: `intake`, `spec`, `tests`, `build`, `gate`, `review`, `decision`, `ship`, `needs-human`, `pr`, `merged`, `stopped`
+- `stage`: `intake`, `spec`, `tests`, `build`, `gate`, `review`, `ship`, `needs-human`, `pr`, `merged`, `stopped`
 - `waiting`: `null`, `spec-approval`, `escalation` or `merge`
 - `intake`: `ready` or `refined`
-- `reviews`: `{"reviewer": "pending" | "PASS" | "CHANGES"}`
+- `route`: `low`, `medium` or `high` (step 3.3)
+- `reviews`: `{"reviewer": "pending" | "PASS" | "CHANGES"}`; `{}` on route `low`
+
+## Route
+
+`route` decides which steps run after the spec:
+
+| `route`  | Steps                                                         |
+| -------- | ------------------------------------------------------------- |
+| `low`    | 4 build → 5 gate → 8 ship                                     |
+| `medium` | 4 build → 5 gate → 6 review → 8 ship                          |
+| `high`   | 3a acceptance tests → 4 build → 5 gate → 6 review → 8 ship    |
 
 ## context.md (write once in step 1)
 
@@ -110,6 +124,7 @@ Values:
 
 JOB: <JOB>
 WS: <WS>
+BASE_WS: <BASE_WS>
 BRANCH: <BRANCH>
 BASE: <BASE>
 CHECKS:
@@ -117,7 +132,7 @@ CHECKS:
 FORMAT:
 - <each CONFIG.commands.format entry, or "none">
 DEV: <CONFIG.commands.dev, or none>
-PORTS: builder=<ports.builder> reviewer=<ports.reviewer>
+PORTS: builder=<ports.builder> reviewer=<ports.reviewer> base=<ports.base>
 BROWSER: <yes if CONFIG.review.browser, else no>
 
 ## Command rules
@@ -133,7 +148,7 @@ BROWSER: <yes if CONFIG.review.browser, else no>
 
 ## Agents
 
-- `subagent_type`: `ai-factory:spec-writer`, `ai-factory:test-writer`, `ai-factory:builder`, `ai-factory:reviewer`, `ai-factory:approver`, `ai-factory:fixer`.
+- `subagent_type`: `ai-factory:spec-writer`, `ai-factory:test-writer`, `ai-factory:builder`, `ai-factory:reviewer`, `ai-factory:fixer`.
 - Prompt: the job id, JOB, WS, the round or attempt number, and the step's instruction. Nothing else.
 - Builder: spawn once. Save the agent id the Agent tool returns as `builderAgentId`. For later rounds, resume it with SendMessage to `builderAgentId` (load SendMessage with ToolSearch `select:SendMessage` first) and wait for its reply. Resume fails → spawn a new builder, save its id, and tell it to read `JOB/build.md` first.
 - Reviewer: a new spawn every round, with `model` = `reviewerModel`.
@@ -167,7 +182,7 @@ First, every run: step 11 (sync and clean up). Then:
       - `stop` → step 13 with "stopped by the user".
       - `resume`:
         - `waiting: spec-approval` → step 3.4
-        - `waiting: escalation` → step 7.3
+        - `waiting: escalation` → step 7.2
         - `waiting: merge` → print the PR URL; stop
         - otherwise → the step for `stage`
 6. Anything else → new job: step 1.
@@ -189,7 +204,7 @@ First, every run: step 11 (sync and clean up). Then:
       - "Start without them" → continue.
    5. BEHIND > 0 and AHEAD = 0 → print "Your local <BASE> is <BEHIND> commits behind GitHub; run git pull when convenient." Continue.
 5. Claim (backlog items only): Edit the line to `- [x] <item> → <job-id>`. Read the backlog again. If the line shows another job id → go back to 1.
-6. Ports: builder = the lowest of 5110, 5120, 5130, ... not used as `ports.builder` by a job whose stage isn't `merged` or `stopped`. reviewer = builder + 1.
+6. Ports: builder = the lowest of 5110, 5120, 5130, ... not used as `ports.builder` by a job whose stage isn't `merged` or `stopped`. reviewer = builder + 1. base = builder + 2.
 7. `git -C <ROOT> worktree add -b <BRANCH> <WS> origin/<BASE>`.
 8. `CONFIG.commands.install` set → `cd <WS> && <install>`. On failure: step 12, edit the backlog line back to `- [ ] <item>`, print the error and stop.
 9. Write `JOB/task.md`: the task file content, or `# <text>`. End it with a blank line and `Source: <source>:<id>`.
@@ -215,7 +230,7 @@ First, every run: step 11 (sync and clean up). Then:
 
 1. Stage `spec`, note `writing spec`. Spawn `ai-factory:spec-writer`: "Write the spec."
 2. Read lines 2–3 of `JOB/spec.md`. Valid values: `RISK: low|medium|high` and `SURFACES: none|ui|security|ui, security`. Invalid → spawn the spec-writer again: "spec.md needs valid RISK and SURFACES lines."
-3. Save `risk` and `surfaces`. `reviewerModel` = `opus` if risk is `high` or surfaces include `security`; otherwise `sonnet`.
+3. Save `risk` and `surfaces`. `route` = `high` if risk is `high` or surfaces include `security`; otherwise `route` = `risk`. `reviewerModel` = `opus` on route `high`, `sonnet` on `medium`, `null` on `low`.
 4. Checkpoint `spec-approval`, by `CONFIG.checkpoints.spec`:
    - `SPEC: QUESTIONS` → always ask.
    - `never`, or `high-risk` with risk not `high` → append `## spec-approval (auto)` with risk and surfaces → 3.5.
@@ -225,30 +240,30 @@ First, every run: step 11 (sync and clean up). Then:
         - the Summary and the acceptance criteria
         - the files to change and the assumptions
         - the open questions
-        - risk, surfaces and the reviewer model
+        - risk, surfaces and the steps `route` runs. On `low`, say that no reviewer checks the change before the PR.
      3. Options: approve / change (with notes) / stop.
         - change → append the notes. Spawn the spec-writer: "Read JOB/human-notes.md and revise spec.md." Then repeat 3.2–3.4.
         - stop → step 13 with "stopped at spec approval".
-5. `waiting: null` → step 3a.
+5. `waiting: null`. Route `high` → step 3a. Otherwise → step 4.
 
-### 3a. Acceptance tests
+### 3a. Acceptance tests (route `high`)
 
 1. The spec's `## Tests to add or update` lists no path → write `JOB/tests-red.md`: `RED: NONE` and "no tests in the spec" → step 4.
 2. Stage `tests`, note `writing acceptance tests`. Spawn `ai-factory:test-writer`: "Write the acceptance tests."
-3. `TESTS: BLOCKED` → step 7.3 with its Summary as the reason.
+3. `TESTS: BLOCKED` → step 7 with its Summary as the reason.
 4. Save the paths under the latest `## Locked` of `JOB/tests.md` as `lockedTests`. `git -C <WS> rev-parse HEAD` → `testsCommit`.
 5. Red check: for each check, `cd <WS> && <check>`. Write `JOB/tests-red.md`:
    - line 1: `RED: CONFIRMED` if any check fails, `RED: MISSING` if all pass
    - `## Summary`: one bullet per check (`pass` or `FAIL`), plus `commit <testsCommit>`
    - `## Failures`: each failing check's command and the last 60 lines of output
-6. `RED: MISSING`, first time → spawn the test-writer: "Retry: the checks pass with your tests and no implementation. Read JOB/tests-red.md and make the tests fail until the spec is built." Then 3–6 again. Second time → step 7.3 with "the acceptance tests pass before the build".
+6. `RED: MISSING`, first time → spawn the test-writer: "Retry: the checks pass with your tests and no implementation. Read JOB/tests-red.md and make the tests fail until the spec is built." Then 3–6 again. Second time → step 7 with "the acceptance tests pass before the build".
 7. `RED: CONFIRMED` → step 4.
 
 ### 3b. Test dispute
 
-1. `testDisputes` at `LIMITS.testDisputes` → step 7.3 with the disputes as the reason.
+1. `testDisputes` at `LIMITS.testDisputes` → step 7 with the disputes as the reason.
 2. `testDisputes` + 1. Stage `tests`, note `test dispute <testDisputes>`. Spawn `ai-factory:test-writer`: "Resolve the test disputes in the latest section of JOB/build.md. Dispute <testDisputes>."
-3. `TESTS: BLOCKED` → step 7.3 with its Summary.
+3. `TESTS: BLOCKED` → step 7 with its Summary.
 4. Update `lockedTests` from the latest `## Locked`, and `testsCommit` from `git -C <WS> rev-parse HEAD`.
 5. Stage `build`. Resume the builder: "The test-writer answered your test disputes in JOB/tests.md. Continue the round and add a section to build.md."
 6. Go back to the step that resumed or spawned the builder, and act on its new reply.
@@ -257,11 +272,11 @@ First, every run: step 11 (sync and clean up). Then:
 
 1. Stage `build`, note `building`. Spawn `ai-factory:builder`: "Build the spec. Round 1."
 2. Save `builderAgentId`.
-3. `BUILD: BLOCKED` → step 7.3 with its Summary as the reason. Otherwise → step 5 with N = 1 and reason `first build`.
+3. `BUILD: BLOCKED` → step 7 with its Summary as the reason. Otherwise → step 5 with N = 1 and reason `first build`.
 
 ### 5. Gate (round N, reason R)
 
-1. Stage `gate`, `round: N`, note `gate round N`. When N is new: `gateFails: 0`, `reviews: {"reviewer":"pending"}`, `roundReasons[N]: R`.
+1. Stage `gate`, `round: N`, note `gate round N`. When N is new: `gateFails: 0`, `reviews: {"reviewer":"pending"}` (`{}` on route `low`), `roundReasons[N]: R`.
 2. For each check: `cd <WS> && <check>`. Record pass or fail, and the last 60 lines of output for each failure.
 3. `git -C <WS> status --porcelain` prints anything → fail "uncommitted changes".
 4. `git -C <WS> rev-parse --short HEAD` → COMMIT.
@@ -269,46 +284,54 @@ First, every run: step 11 (sync and clean up). Then:
    - line 1: `GATE: PASS` or `GATE: FAIL`
    - `## Summary`: one bullet per check (`pass` or `FAIL`), plus `commit <COMMIT>`
    - `## Failures`: each failing check's command and output tail
-6. PASS → step 6, round N.
+6. PASS → step 6, round N. On route `low`:
+   1. `git -C <WS> diff --name-only origin/<BASE>...HEAD`.
+   2. Every path is listed in the spec under Files to change or Tests to add or update, or is a test file → step 8.
+   3. Otherwise the change went past what was rated `low`: `route` `medium`, `reviewerModel` `sonnet`, `reviews: {"reviewer":"pending"}`, note `review added: files outside the spec` → step 6, round N.
 7. FAIL → `gateFails` + 1.
    - Below `LIMITS.gateFails`:
      1. Stage `build`, note `gate fix`.
      2. Normal round → resume the builder: "The gate failed for round N: read JOB/round-N/checks.md, fix it, commit, and add what you fixed to your latest build.md section."
      3. CI-fix round → spawn the fixer: "The gate failed on your fix: read JOB/round-N/checks.md, fix it, commit, and add it to your latest ci-fix.md section."
      4. Repeat step 5.
-   - At the limit → step 7.3 with reason "gate failed <gateFails> times: <failing checks>".
+   - At the limit → step 7 with reason "gate failed <gateFails> times: <failing checks>".
 
-### 6. Review (round N)
+### 6. Review (round N, routes `medium` and `high`)
 
 1. Stage `review`, note `review round N`.
-2. Spawn `ai-factory:reviewer` with model `reviewerModel`: "Review round N." In a CI-fix round, add: "Round N is a CI fix round."
-3. `JOB/round-N/review.md` missing → spawn once more.
-4. `JOB/context.md` says `BROWSER: yes` and `surfaces` include `ui` → check that the reviewer used the browser:
-   1. Glob `JOB/round-N/*.png` and read line 2 of `review.md`.
-   2. A PNG exists, or line 2 is `BROWSER: FAILED:` with a command and its error → 6.5.
-   3. Otherwise, first time in this round → note `review round N: browser check missing`. Spawn a new `ai-factory:reviewer` with the prompt from 6.2 plus: "The last review of this round skipped the browser check. Do it and save the screenshots, or write the BROWSER: FAILED line." Then repeat 6.4.
-   4. Second time → step 7.3 with "the reviewer skipped the browser check twice".
-5. Set `reviews.reviewer` to the verdict.
-6. `PASS` → step 7. A CI-fix round with `PASS` → step 8.2.
-7. `CHANGES`, in a CI-fix round → step 7.
-8. `CHANGES`, and fewer than `LIMITS.reviewRounds` review rounds since the last build start or rework:
-   1. Stage `build`, note `round N fixes`.
-   2. Resume the builder: "The round N review is JOB/round-N/review.md. Fix every [must fix] finding, run FORMAT and CHECKS, commit, and add a ## Round N+1 section to build.md."
-   3. Step 5 with N+1 and reason "fixes for round N review".
-9. `CHANGES` at the limit → step 7.
+2. `JOB/context.md` says `BROWSER: yes`, `surfaces` include `ui`, and `JOB/before/base.md` doesn't exist → make the base worktree, so the reviewer can compare:
+   1. `git -C <WS> merge-base origin/<BASE> HEAD` → SHA.
+   2. `git -C <ROOT> worktree add --detach <BASE_WS> <SHA>`.
+   3. `CONFIG.commands.install` set → `cd <BASE_WS> && <install>`.
+   4. Write `JOB/before/base.md`: `Base commit: <SHA>`. The reviewer's screenshots go to this folder.
+   5. A command fails → write `No base worktree: <error>` there instead, and continue.
+3. Spawn `ai-factory:reviewer` with model `reviewerModel`: "Review round N." In a CI-fix round, add: "Round N is a CI fix round." When `before/base.md` starts with `No base worktree`, add that line.
+4. `JOB/round-N/review.md` is missing, or its line 3 doesn't start with `ESCALATE:` → spawn once more, adding: "Line 3 of review.md must be ESCALATE: NO or ESCALATE: <question>." Second time → step 7 with "the review is missing or incomplete".
+5. `BROWSER: yes` and `surfaces` include `ui` → check that the reviewer used the browser:
+   1. Glob `JOB/round-N/*.png` and `JOB/before/*.png`. Read line 2 and `## Before and after` of `review.md`.
+   2. Line 2 is `BROWSER: FAILED:` with a command and its error → 6.6.
+   3. PNGs exist in both folders → 6.6. Only `before/` has none, and every line of Before and after says `new screen` or `no comparison: <why>` → 6.6.
+   4. Otherwise, first time in this round → note `review round N: browser check missing`. Spawn a new `ai-factory:reviewer` with the prompt from 6.3 plus: "The last review of this round skipped the browser check or the comparison with the base branch. Do both and save the screenshots, or write why not." Then repeat 6.5.
+   5. Second time → step 7 with "the reviewer skipped the browser check twice".
+6. Set `reviews.reviewer` to the verdict.
+7. `PASS` and `ESCALATE: NO` → step 8.
+8. `PASS` and `ESCALATE: <question>` → step 7 with the question.
+9. `CHANGES`, in a CI-fix round → step 7 with "the review of the CI fix asks for changes".
+10. `CHANGES`, and fewer than `LIMITS.reviewRounds` review rounds since the last build start or rework:
+    1. Stage `build`, note `round N fixes`.
+    2. Resume the builder: "The round N review is JOB/round-N/review.md. Fix every [must fix] finding, run FORMAT and CHECKS, commit, and add a ## Round N+1 section to build.md."
+    3. Step 5 with N+1 and reason "fixes for round N review".
+11. `CHANGES` at the limit → step 7 with "the review still asks for changes after <LIMITS.reviewRounds> rounds".
 
-### 7. Decision
+### 7. Escalate (reason R)
 
-1. Stage `decision`, note `approver deciding`. Spawn `ai-factory:approver`: "Decide."
-2. `APPROVE` → step 8.
-3. Escalation, from `ESCALATE`, `BUILD: BLOCKED`, `FIX: BLOCKED` or any step that sends a reason here:
-   1. Stage `needs-human`, `waiting: escalation`, note = the reason.
-   2. Checkpoint `escalation`. Show the reason and the open findings. Options:
-      - approve → append `## approve` with the human's words → step 8
-      - only when the reason is a refused test, config or suppression change: allow test changes (with notes) → append `## allow-test-changes` with the human's words → step 9 with the notes
-      - rework (with notes) → step 9
-      - stop → step 13 with the reason. Say it closes the PR, if there is one, and deletes the job's branch and worktree.
-   3. The reason is red CI → say approve can't merge until CI is green; offer rework or stop.
+1. Stage `needs-human`, `waiting: escalation`, note R.
+2. Checkpoint `escalation`. Show the reason and the open findings. Options:
+   - approve → append `## approve` with the human's words → step 8
+   - only when the reason is a refused test, config or suppression change: allow test changes (with notes) → append `## allow-test-changes` with the human's words → step 9 with the notes
+   - rework (with notes) → step 9
+   - stop → step 13 with the reason. Say it closes the PR, if there is one, and deletes the job's branch and worktree.
+3. The reason is red CI → say approve can't merge until CI is green; offer rework or stop.
 
 ### 8. Ship
 
@@ -318,15 +341,15 @@ First, every run: step 11 (sync and clean up). Then:
    2. `git -C <WS> merge --no-edit origin/<BASE>`
    3. Conflict:
       - `git -C <WS> merge --abort`
-      - `autoReworks` + 1; at `LIMITS.autoReworks` → step 7.3
+      - `autoReworks` + 1; at `LIMITS.autoReworks` → step 7
       - otherwise → step 9 with the note "Merge origin/<BASE> into the branch and resolve the conflicts in <files>. See Conflicts in your instructions."
-3. Run every check: `cd <WS> && <check>`. Fail:
-   - `autoReworks` + 1; at the limit → step 7.3
+3. Run every check: `cd <WS> && <check>`. Skip this when the merge printed `Already up to date`, and the latest `round-N/checks.md` says `GATE: PASS` for the commit `git -C <WS> rev-parse --short HEAD` prints: the gate already ran on this code. Fail:
+   - `autoReworks` + 1; at the limit → step 7
    - otherwise → step 9 with the note "The checks fail after merging <BASE>: <failing checks and output tail>"
 4. Note `opening PR`. `git -C <WS> push -u origin <BRANCH>`.
 5. `prUrl` empty:
-   1. Write `JOB/pr-body.md`: the `## PR body` section of `decision.md`. If `task.md` contains `Closes #<n>`, add that line at the end.
-   2. `gh pr create --repo <REPO> --base <BASE> --head <BRANCH> --title "<the ## PR title line of decision.md>" --body-file JOB/pr-body.md`
+   1. `JOB/pr-body.md` missing → resume the builder: "Write JOB/pr-body.md, and add ### PR title to your latest build.md section. Change nothing else."
+   2. `gh pr create --repo <REPO> --base <BASE> --head <BRANCH> --title "<the latest ### PR title of build.md>" --body-file JOB/pr-body.md`
    3. Save the printed URL as `prUrl`.
 6. Post the reviews:
    1. Rounds with a `review.md` after `reviewsPosted` → write `JOB/pr-reviews.md`. For each round:
@@ -336,20 +359,21 @@ First, every run: step 11 (sync and clean up). Then:
       - `review.md` without its first line
    2. `gh pr comment <prUrl> --body-file JOB/pr-reviews.md`
    3. `reviewsPosted` = the last round posted.
+   4. No round has a `review.md`, and `reviewsPosted` is 0 → `gh pr comment <prUrl> --body "No AI review ran: <rated low risk | a human approved it first>. Checks passed locally."`, then `reviewsPosted` = N.
 7. CI:
    - `CONFIG.ci.required` false → write `ci.md`: `CI: OFF` → 8.8.
    - Otherwise: note `waiting for CI`. Run `gh pr checks <prUrl> --watch --interval 20`, then `gh pr checks <prUrl> --json name,bucket,link`.
      - Every bucket is `pass` or `skipping` → `ci.md`: `CI: PASS` with the check list → 8.8.
-     - "no checks reported" → wait with one more `--watch` run. Still none → `ci.md`: `CI: NONE` → step 7.3 "no CI checks on the PR".
+     - "no checks reported" → wait with one more `--watch` run. Still none → `ci.md`: `CI: NONE` → step 7 "no CI checks on the PR".
      - Any `fail` or `cancel` → `ci.md`: `CI: FAIL`, with the failed names and links.
        - `ciFixes` below `LIMITS.ciFixes` → step 10.
-       - Otherwise → step 7.3 "CI still red after <ciFixes> fixes".
-     - Still `pending` after the timeout → run the watch again, at most twice; then step 7.3 "CI still running".
+       - Otherwise → step 7 "CI still red after <ciFixes> fixes".
+     - Still `pending` after the timeout → run the watch again, at most twice; then step 7 "CI still running".
 8. Merge or hand over:
-   - `human-notes.md` has `## approve`, or `CONFIG.delivery.autoMerge` is true and `decision.md` says `APPROVE`:
+   - `human-notes.md` has `## approve`, or `CONFIG.delivery.autoMerge` is true and the latest round's `review.md` says `VERDICT: PASS` and `ESCALATE: NO`:
      1. Note `merging`. `gh pr merge <prUrl> --squash`.
      2. Hook refusal containing "doesn't contain the latest" → back to 8.2.
-     3. Any other refusal → step 7.3 with the reason.
+     3. Any other refusal → step 7 with the reason.
      4. Merged → stage `merged`, `mergedAt` now, note `merged into <BASE>`, then step 12.
    - Otherwise: stage `pr`, `waiting: merge`, note `PR ready: <prUrl>`. Print: "PR ready: <prUrl>. Merge it on GitHub, or run /ai-factory:job approve <job-id>."
 9. End: print three lines: the outcome, the review rounds, and the PR URL or the reason. Merged → add a fourth: "Run git pull on <BASE> in your checkout to get the merge."
@@ -358,7 +382,7 @@ First, every run: step 11 (sync and clean up). Then:
 
 1. Append `## rework` with T to `human-notes.md`. Stage `build`, `waiting: null`, note `rework: <short T>`.
 2. Resume the builder: "Read the rework note at the end of JOB/human-notes.md and the latest review. Address it, run FORMAT and CHECKS, commit, and add a ## Round N+1 section to build.md."
-3. Step 5 with N+1 and reason `rework: <short T>`, then steps 6 and 7 as usual.
+3. Step 5 with N+1 and reason `rework: <short T>`, then on as usual for the route.
 
 ### 10. Fix CI
 
@@ -367,8 +391,8 @@ First, every run: step 11 (sync and clean up). Then:
    - Run `gh pr checks <prUrl> --json name,bucket,link`. Nothing failed → note the result; stop.
    - Write `ci.md` as in step 8.7.
 2. `ciFixes` + 1. Stage `build`, `waiting: null`, note `CI fix <ciFixes>`. Spawn `ai-factory:fixer`: "Fix CI. Attempt <ciFixes>."
-3. `FIX: BLOCKED` → step 7.3 with its Summary.
-4. `FIX: DONE` → step 5 with N+1 and reason "ci fix <ciFixes>": a CI-fix round. Then step 6, CI-fix round.
+3. `FIX: BLOCKED` → step 7 with its Summary.
+4. `FIX: DONE` → step 5 with N+1 and reason "ci fix <ciFixes>": a CI-fix round. Then on as usual for the route.
 
 ### 11. Sync and clean up
 
@@ -389,8 +413,9 @@ Only for a job whose stage is `merged` or `stopped`, or before its `status.json`
 1. `cd <ROOT>`. The shell may still be in WS, which is about to be removed.
 2. `git -C <ROOT> push origin --delete <BRANCH>`
 3. `git -C <ROOT> worktree remove --force <WS>`
-4. `git -C <ROOT> branch -D <BRANCH>`
-5. `git -C <ROOT> worktree prune`
+4. `git -C <ROOT> worktree remove --force <BASE_WS>`
+5. `git -C <ROOT> branch -D <BRANCH>`
+6. `git -C <ROOT> worktree prune`
 
 ### 13. Stop (reason R)
 
@@ -402,9 +427,9 @@ Only for a job whose stage is `merged` or `stopped`, or before its `status.json`
 ### 14. Clean
 
 1. A job with this `sessionId` has a stage other than `merged`, `stopped` or `pr` → say "finish or stop that job first" and stop.
-2. `git -C <ROOT> worktree list --porcelain`. A worktree under WORKTREES is left over when no job folder has its name, or that job's stage is `merged` or `stopped`.
+2. `git -C <ROOT> worktree list --porcelain`. A worktree under WORKTREES is left over when no job folder has its name, or that job's stage is `merged` or `stopped`. `<job-id>-base` belongs to job `<job-id>`; it has no branch and holds no work.
 3. `git -C <ROOT> branch --list "factory/*"`. A branch is left over by the same rule, with or without a worktree.
-4. Leftovers → list the worktrees and branches. Mark each one that has no job folder: "no job record, may hold unmerged work". AskUserQuestion: remove them / keep. Remove → `cd <ROOT>`, then for each: `git -C <ROOT> worktree remove --force <path>` if it has a worktree, then `git -C <ROOT> branch -D factory/<name>` (a failure is fine).
+4. Leftovers → list the worktrees and branches. Mark each one that has no job folder: "no job record, may hold unmerged work". AskUserQuestion: remove them / keep. Remove → `cd <ROOT>`, then for each: `git -C <ROOT> worktree remove --force <path>` if it has a worktree, then `git -C <ROOT> branch -D factory/<name>` if it has a branch (a failure is fine).
 5. `git -C <ROOT> worktree prune`.
 6. Jobs with a stage other than `merged`, `stopped` or `pr` and `updatedAt` older than 3 days → list them: "looks abandoned: /ai-factory:job stop <job-id>". Don't change them.
 7. Print what was removed and what was kept.

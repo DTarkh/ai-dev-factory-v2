@@ -44,6 +44,16 @@ test("buildBoard reads jobs, rounds and files", () => {
   assert.ok(job.files.some((f) => f.path === "task.md"));
 });
 
+test("a low-risk job has no reviewer; an older one is unknown", () => {
+  const root = repoWithJob();
+  assert.equal(buildBoard(root).jobs[0].reviewers, null);
+  const path = join(root, ".ai-factory", "data", "jobs", "j1", "status.json");
+  const status = JSON.parse(readFileSync(path, "utf8"));
+  writeFileSync(path, JSON.stringify({ ...status, route: "low", reviews: {} }));
+  const [job] = buildBoard(root).jobs;
+  assert.deepEqual([job.reviewers, job.rounds[0].reviews], [{}, {}]);
+});
+
 test("a written review shows its verdict", () => {
   const root = repoWithJob();
   writeFileSync(

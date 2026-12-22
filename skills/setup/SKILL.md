@@ -88,7 +88,7 @@ At most two AskUserQuestion rounds. The first option is recommended.
 | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------- |
 | Where do tasks come from?                                           | Local backlog file (recommended). Tell the user GitHub Issues and Jira come later. | `sources: [{"type":"local"}]`                      |
 | When should a spec wait for your approval?                          | Always / Only high-risk jobs / Never                                               | `checkpoints.spec`: `always`, `high-risk`, `never` |
-| How should finished work land?                                      | PR only, I merge / PR and auto-merge when CI is green                              | `delivery.autoMerge`: `false`, `true`              |
+| How should finished work land?                                      | PR only, I merge / Auto-merge reviewed jobs when CI is green; low-risk jobs get no review and wait for me                           | `delivery.autoMerge`: `false`, `true`              |
 | Does the repo run CI on pull requests? Ask only if no CI was found. | No CI: don't wait / It has CI                                                      | `ci.required`                                      |
 | Check UI changes in a real browser? Ask only if dev was found.      | No (recommended without agent-browser) / Yes (needs `agent-browser`)               | `review.browser`                                   |
 

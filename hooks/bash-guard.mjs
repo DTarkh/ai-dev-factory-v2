@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import {
@@ -24,7 +24,7 @@ const { status, config } = job;
 const ws = job.workspace;
 const base = status.baseBranch || config.baseBranch;
 const branch = status.branch;
-const READ_ONLY = ["spec-writer", "reviewer", "approver"];
+const READ_ONLY = ["spec-writer", "reviewer"];
 const CODE_WRITERS = ["builder", "fixer", "test-writer"];
 const locked = status.lockedTests ?? [];
 const ESCAPE =
@@ -43,6 +43,22 @@ const read = (file) =>
   existsSync(join(job.dir, file))
     ? readFileSync(join(job.dir, file), "utf8")
     : "";
+
+// The latest round has a review that passes the job without a question for a human.
+// A low-risk job has no review, so it always waits for one.
+function reviewApproves() {
+  const latest = Math.max(
+    0,
+    ...readdirSync(job.dir).map((name) =>
+      Number(/^round-(\d+)$/.exec(name)?.[1] ?? 0),
+    ),
+  );
+  const [verdict, , escalate] = read(`round-${latest}/review.md`).split("\n");
+  return (
+    /^VERDICT:\s*PASS\s*$/.test(verdict) &&
+    /^ESCALATE:\s*NO\s*$/.test(escalate ?? "")
+  );
+}
 
 const changesGit =
   has(
@@ -116,11 +132,10 @@ if (/\bgh\s+pr\s+merge\b/.test(command)) {
     block(`merge only this job's PR: gh pr merge ${status.prUrl} --squash`);
 
   const human = /^##\s+approve\b/im.test(read("human-notes.md"));
-  const approver = /^\s*APPROVE\b/.test(read("decision.md"));
-  if (!(human || (config.autoMerge && approver))) {
+  if (!(human || (config.autoMerge && reviewApproves()))) {
     block(
       config.autoMerge
-        ? "merge needs the approver's APPROVE in decision.md or a human approval"
+        ? "merge needs a human approval, or VERDICT: PASS and ESCALATE: NO in the latest round's review.md"
         : "delivery is PR only: merge needs a human approval (## approve in human-notes.md, from /ai-factory:job approve)",
     );
   }

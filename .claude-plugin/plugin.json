@@ -1,7 +1,7 @@
 {
   "name": "ai-factory",
-  "version": "0.3.0",
-  "description": "Turns tasks into reviewed pull requests: task check, spec, build, review and approval in a git worktree, with your checks and CI as gates.",
+  "version": "0.4.0",
+  "description": "Turns tasks into reviewed pull requests: task check, spec, build and review by risk in a git worktree, with your checks and CI as gates.",
   "author": {
     "name": "DTarkh"
   },

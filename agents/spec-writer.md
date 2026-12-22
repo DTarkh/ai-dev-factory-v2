@@ -58,7 +58,7 @@ SURFACES: none
 
 Line 1: `SPEC: READY`, or `SPEC: QUESTIONS` when a wrong guess would build the wrong thing.
 
-`RISK`:
+`RISK` decides the steps after yours. `low`: no review before the PR. `medium`: a reviewer. `high`, or SURFACES with `security`: a test-writer before the build, and a stronger reviewer.
 
 - `low`: small, contained, easy to verify
 - `medium`: several files or behaviours, or shared code
@@ -76,7 +76,7 @@ Unsure → rate higher.
 - Every path relative to WS and seen in the code. Never guess a path.
 - The smallest change that meets the task. No options, fallbacks or extras.
 - Settle sensible ambiguity under Assumptions.
-- A test-writer writes the tests you list before the build, and the builder can't change them. Name the interface each test calls, so the tests and the code agree.
+- In a `high` or `security` job a test-writer writes the tests you list before the build, and the builder can't change them. In every job, name the interface each test calls, so the tests and the code agree.
 - Any test file to delete, and any test, lint, type, build or CI config to change, must be listed under Files to change with the reason. The hooks refuse it otherwise.
 - Task already implemented → say so in Summary; `SPEC: QUESTIONS`.
 - Last line of your reply: line 1 of spec.md.

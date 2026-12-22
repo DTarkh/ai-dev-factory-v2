@@ -336,11 +336,10 @@
   const COLUMNS = [
     { stage: 'intake', label: 'Task check', who: 'orchestrator', flow: true },
     { stage: 'spec', label: 'Spec', who: 'spec-writer · opus', flow: true },
-    { stage: 'tests', label: 'Tests', who: 'test-writer · opus', flow: true },
+    { stage: 'tests', label: 'Tests', who: 'test-writer · high risk', flow: true },
     { stage: 'build', label: 'Build', who: 'builder · opus', flow: true },
     { stage: 'gate', label: 'Gate', who: 'checks · script', flow: true },
-    { stage: 'review', label: 'Review', who: 'routed by risk', flow: true },
-    { stage: 'decision', label: 'Approve', who: 'approver · opus', flow: true },
+    { stage: 'review', label: 'Review', who: 'medium · high risk', flow: true },
     { stage: 'ship', label: 'Ship', who: 'PR · CI' },
     { stage: 'needs-human', label: 'Needs human', who: 'approve · rework', cls: 'human' },
     { stage: 'merged', label: 'Merged', who: '', cls: 'merged-col' },
@@ -348,7 +347,7 @@
     // PR ready, waiting for your merge (delivery.autoMerge off); shown only when there are some.
     { stage: 'pr', label: 'PR open', who: 'merge on GitHub', cls: 'merged-col', onlyIfUsed: true },
   ];
-  const LIVE = new Set(['intake', 'spec', 'tests', 'build', 'gate', 'review', 'decision', 'ship']);
+  const LIVE = new Set(['intake', 'spec', 'tests', 'build', 'gate', 'review', 'ship']);
   const FINAL = new Set(['merged', 'stopped', 'pr']);
   const REVIEWERS = [['reviewer', 'review']];
   const WAITING = { 'spec-approval': 'approve spec', escalation: 'your call', merge: 'merge PR' };
@@ -384,7 +383,8 @@
     }));
   };
 
-  // The order things happen: the job's setup, each round (gate, then review), then approval and shipping.
+  // The order things happen: the job's setup, each round (gate, then review), then shipping.
+  // Jobs from before 0.4.0 also have a decision.md.
   const JOB_ORDER = ['task.md', 'context.md', 'spec.md', 'human-notes.md', 'tests.md', 'tests-red.md', 'build.md'];
   const SHIP_ORDER = ['decision.md', 'pr-body.md', 'pr-reviews.md', 'ci.md', 'ci-fix.md'];
   const fileRank = (path) => {
@@ -397,7 +397,7 @@
   const groupOf = (path) => {
     const round = /^round-(\d+)\//.exec(path);
     if (round) return `Round ${round[1]}`;
-    return ['Job', '', 'Approve & ship', 'Other'][fileRank(path)[0]];
+    return ['Job', '', 'Ship', 'Other'][fileRank(path)[0]];
   };
   const sortFiles = (files) => [...files].sort((a, b) => {
     const [x, y] = [fileRank(a.path), fileRank(b.path)];
@@ -463,7 +463,7 @@
   const chips = (n, gate, reviews, wait, reason, fails, routed) => {
     const cells = gateChip(gate, wait === 'gate', fails) + REVIEWERS.map(([key, short]) => {
       if (routed && !(key in routed) && !reviews?.[key]) {
-        return `<span class="chip skip" title="${key}: not routed for this job">${short}</span>`;
+        return `<span class="chip skip" title="no ${key}: low risk">${short}</span>`;
       }
       const v = reviews?.[key] ?? 'pending';
       const cls = v === 'PASS' || v === 'CHANGES' ? v : v === 'pending' ? (wait === 'review' ? 'wait' : '') : 'bad';
@@ -625,7 +625,7 @@
         ${job.prUrl ? `<dt>pr</dt><dd><a href="${esc(job.prUrl)}" target="_blank" rel="noopener noreferrer">${esc(job.prUrl)}</a></dd>` : ''}
         <dt>time</dt><dd data-elapsed>${elapsed(job)}</dd>
         ${job.costUsd != null ? `<dt>cost</dt><dd>${jobCost(job)} <small class="muted-note">(estimate)</small></dd>` : ''}
-        ${job.risk ? `<dt>routing</dt><dd>risk ${esc(job.risk)} · ${esc(job.surfaces.join(', ') || 'no surfaces')} → ${Object.entries(job.reviewers ?? {}).map(([r, m]) => `${esc(r)} <small class="muted-note">${esc(m)}</small>`).join(', ')}</dd>` : ''}
+        ${job.risk ? `<dt>routing</dt><dd>risk ${esc(job.risk)} · ${esc(job.surfaces.join(', ') || 'no surfaces')} → ${Object.entries(job.reviewers ?? {}).map(([r, m]) => `${esc(r)} <small class="muted-note">${esc(m)}</small>`).join(', ') || 'no reviewer'}</dd>` : ''}
         ${job.rounds?.length ? `<dt>reviews</dt><dd>${roundsHtml(job, true)}</dd>` : ''}
       </dl>
       ${steps}
