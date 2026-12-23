@@ -58,7 +58,7 @@ SURFACES: none
 
 Line 1: `SPEC: READY`, or `SPEC: QUESTIONS` when a wrong guess would build the wrong thing.
 
-`RISK` decides the steps after yours. `low`: no review before the PR. `medium`: a reviewer. `high`, or SURFACES with `security`: a test-writer before the build, and a stronger reviewer.
+`RISK` decides the steps after yours. `low`: no review before the PR, unless SURFACES include `ui`. `medium`: a reviewer. `high`, or SURFACES with `security`: a test-writer before the build, and a stronger reviewer.
 
 - `low`: small, contained, easy to verify
 - `medium`: several files or behaviours, or shared code

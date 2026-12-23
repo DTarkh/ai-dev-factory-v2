@@ -84,8 +84,18 @@ test("job skill: risk decides the steps", () => {
   assert.deepEqual(steps("low"), ["4", "5", "8"]);
   assert.deepEqual(steps("medium"), ["4", "5", "6", "8"]);
   assert.deepEqual(steps("high"), ["3a", "4", "5", "6", "8"]);
-  assert.match(text, /`high` or surfaces include `security`; otherwise/);
+  assert.match(text, /`high` or surfaces include `security`;/);
+  assert.match(text, /`medium` if risk is `low` and surfaces include `ui`/);
   assert.match(text, /Already up to date/);
+});
+
+test("job skill: records the gate before the checks, updates an open PR's text", () => {
+  const text = skill("job");
+  const gate = text.split("### 5. Gate")[1].split("### 6. Review")[0];
+  assert.match(gate, /^1\. Before any check, in a call of its own: stage `gate`/m);
+  const ship = text.split("### 8. Ship")[1].split("### 9. Rework")[0];
+  assert.match(ship, /gh pr edit <prUrl> --title .* --body-file JOB\/pr-body\.md/);
+  assert.ok(ship.indexOf("gh pr edit") < ship.indexOf("6. Post the reviews"));
 });
 
 test("setup skill: invocable by the model, writes every file, no diagrams", () => {

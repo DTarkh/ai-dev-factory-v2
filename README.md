@@ -138,7 +138,7 @@ gets a spec, a build and your checks, and only risky work gets every step.
   surfaces. You approve it, or it passes by your rule.
 - **Steps by risk.** The spec rates each task. Low risk: build, checks, PR. Medium: a
   reviewer too. High risk or security: acceptance tests before the build as well, and a
-  stronger reviewer. A low-risk change that goes past its spec gets a review anyway.
+  stronger reviewer. A low-risk change that touches the UI or goes past its spec gets a review anyway.
 - **Tests before code, for high risk.** A test writer turns the criteria into tests and proves they fail.
   The builder makes them pass but can't change them; it can dispute a wrong test, and the
   test writer answers.
@@ -181,8 +181,8 @@ flowchart TD
     B -- test dispute --> TW
     B --> G{Gate: your checks}
     G -- fail, max 3 --> B
-    G -- pass, low risk --> P[Merge base, push, open PR]
-    G -- pass, medium or high risk --> RV[Reviewer: fresh each round]
+    G -- pass, low risk, no UI change --> P[Merge base, push, open PR]
+    G -- pass, medium or high risk, or a UI change --> RV[Reviewer: fresh each round]
     RV -- changes, max 2 rounds --> B
     RV -- needs your decision --> H[You: approve, rework or stop]
     H -- rework --> B
@@ -202,7 +202,7 @@ push, or merge.
 | spec-writer | Opus                           | `spec.md`: acceptance criteria, files, tests, risk, surfaces |
 | test-writer | Opus                           | high risk only: locked acceptance tests that fail before the build, `tests.md` |
 | builder     | Opus                           | code and tests on branch `factory/<job-id>`, `build.md`, PR text |
-| reviewer    | Sonnet; Opus for high risk     | medium and high risk: `round-N/review.md`, with what you must decide |
+| reviewer    | Sonnet; Opus for high risk     | medium and high risk, and every UI change: `round-N/review.md`, with what you must decide |
 | fixer       | Opus                           | a CI fix, `ci-fix.md`                                        |
 
 The orchestrator runs the workflow itself: worktrees, checks, git, PR, CI and merge.
@@ -223,7 +223,7 @@ or edit the file.
 | `commands.dev`                  | dev server, with `{port}`                                 | detected or none     |
 | `sources`                       | task sources                                              | `[{"type":"local"}]` |
 | `checkpoints.spec`              | `always`, `high-risk` or `never`                          | `always`             |
-| `delivery.autoMerge`            | merge reviewed jobs on green CI without asking; low-risk jobs wait for you | `false`              |
+| `delivery.autoMerge`            | merge reviewed jobs on green CI without asking; low-risk jobs without UI changes wait for you | `false`              |
 | `ci.required`, `ci.waitMinutes` | wait for the PR's CI                                      | `true`, `10`         |
 | `review.browser`                | compare UI changes with the old version in a browser      | `false`              |
 | `limits`                        | gate failures, review rounds, CI fixes, automatic reworks, test disputes | `3`, `2`, `3`, `2`, `2` |

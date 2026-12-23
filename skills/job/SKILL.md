@@ -231,7 +231,7 @@ First, every run: step 11 (sync and clean up). Then:
 
 1. Stage `spec`, note `writing spec`. Spawn `ai-factory:spec-writer`: "Write the spec."
 2. Read lines 2–3 of `JOB/spec.md`. Valid values: `RISK: low|medium|high` and `SURFACES: none|ui|security|ui, security`. Invalid → spawn the spec-writer again: "spec.md needs valid RISK and SURFACES lines."
-3. Save `risk` and `surfaces`. `route` = `high` if risk is `high` or surfaces include `security`; otherwise `route` = `risk`. `reviewerModel` = `opus` on route `high`, `sonnet` on `medium`, `null` on `low`.
+3. Save `risk` and `surfaces`. `route` = `high` if risk is `high` or surfaces include `security`; `medium` if risk is `low` and surfaces include `ui`; otherwise `route` = `risk`. `reviewerModel` = `opus` on route `high`, `sonnet` on `medium`, `null` on `low`.
 4. Checkpoint `spec-approval`, by `CONFIG.checkpoints.spec`:
    - `SPEC: QUESTIONS` → always ask.
    - `never`, or `high-risk` with risk not `high` → append `## spec-approval (auto)` with risk and surfaces → 3.5.
@@ -277,7 +277,7 @@ First, every run: step 11 (sync and clean up). Then:
 
 ### 5. Gate (round N, reason R)
 
-1. Stage `gate`, `round: N`, note `gate round N`. When N is new: `gateFails: 0`, `reviews: {"reviewer":"pending"}` (`{}` on route `low`), `roundReasons[N]: R`.
+1. Before any check, in a call of its own: stage `gate`, `round: N`, note `gate round N`. Wait for the write; the checks go in later calls. When N is new: `gateFails: 0`, `reviews: {"reviewer":"pending"}` (`{}` on route `low`), `roundReasons[N]: R`.
 2. For each check: `cd <WS> && <check>`. Record pass or fail, and the last 60 lines of output for each failure.
 3. `git -C <WS> status --porcelain` prints anything → fail "uncommitted changes".
 4. `git -C <WS> rev-parse --short HEAD` → COMMIT.
@@ -348,7 +348,7 @@ First, every run: step 11 (sync and clean up). Then:
    - `autoReworks` + 1; at the limit → step 7
    - otherwise → step 9 with the note "The checks fail after merging <BASE>: <failing checks and output tail>"
 4. Note `opening PR`. `git -C <WS> push -u origin <BRANCH>`.
-5. `prUrl` empty:
+5. `prUrl` already set, and N > `reviewsPosted` → bring the PR text up to date: `gh pr edit <prUrl> --title "<the latest ### PR title of build.md>" --body-file JOB/pr-body.md`. `prUrl` empty:
    1. `JOB/pr-body.md` missing → resume the builder: "Write JOB/pr-body.md, and add ### PR title to your latest build.md section. Change nothing else."
    2. `gh pr create --repo <REPO> --base <BASE> --head <BRANCH> --title "<the latest ### PR title of build.md>" --body-file JOB/pr-body.md`
    3. Save the printed URL as `prUrl`.
