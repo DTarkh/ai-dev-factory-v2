@@ -1,5 +1,6 @@
 // Who may write which file during a job. Used for the file tools and for Bash.
 import { existsSync, readdirSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 
 import { isInside, realPath, specPaths, TEST_FILE } from "./lib.mjs";
@@ -12,6 +13,16 @@ const AGENT_FILES = [
   "ci-fix.md",
 ];
 const isReview = (file) => /^round-\d+\/review\.md$/.test(file ?? "");
+
+// Whether a path is in the project, the job's worktree or the worktree of its base.
+const isGuarded = (job, path) =>
+  [job.root, job.workspace, job.workspace && `${job.workspace}-base`].some(
+    (dir) => dir && isInside(path, dir),
+  );
+
+// A scratch file: in a temp folder, and not in a project or worktree that is there too.
+export const isScratch = (job, path) =>
+  [tmpdir(), "/tmp"].some((dir) => isInside(path, dir)) && !isGuarded(job, path);
 
 // Why `agent` (null: the orchestrator) may not write `target`, or null when it may.
 export function scopeProblem(job, agent, target) {
@@ -79,8 +90,7 @@ export function shellScopeProblem(job, agent, target) {
   const wildcard = target.search(/[*?[{]/);
   const literal = wildcard < 0 ? target : target.slice(0, wildcard);
   const path = realPath(literal);
-  const guarded = [job.root, job.workspace, job.workspace && `${job.workspace}-base`];
-  if (!guarded.some((dir) => dir && isInside(path, dir))) return null;
+  if (!isGuarded(job, path)) return null;
 
   const prefix = wildcard < 0 ? `${path}/` : `${path}${literal.endsWith("/") ? "/" : ""}`;
   const files = [

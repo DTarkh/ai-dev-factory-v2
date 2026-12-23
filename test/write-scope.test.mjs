@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { symlinkSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { hook, makeRepo, PLUGIN, project } from "./helpers.mjs";
+import { hook, makeRepo, PLUGIN, project, tmpDir } from "./helpers.mjs";
 
 const write = (root, agent, path) =>
   hook("write-scope", root, {
@@ -34,6 +35,23 @@ test("each agent writes only its own file", () => {
   ];
   for (const [agent, path, code] of cases)
     assert.equal(write(root, agent, path), code, `${agent} → ${path}`);
+});
+
+test("scratch files in a temp folder are free; the project, worktrees and home are not", () => {
+  const { root, ws } = project(); // these are in a temp folder too
+  const scratch = tmpDir();
+  symlinkSync(root, join(scratch, "link"));
+  const cases = [
+    [join(scratch, "measure.js"), 0],
+    ["/tmp/aif-notes.txt", 0],
+    [join(root, "src", "a.js"), 2],
+    [join(ws, "src", "a.js"), 2],
+    [join(`${ws}-base`, "a.js"), 2],
+    [join(scratch, "link", "src", "a.js"), 2],
+    [join(homedir(), "aif-notes.txt"), 2],
+  ];
+  for (const [path, code] of cases)
+    assert.equal(write(root, "ai-factory:reviewer", path), code, path);
 });
 
 test("the orchestrator writes job files, backlog and tasks, never agent files or the worktree", () => {
