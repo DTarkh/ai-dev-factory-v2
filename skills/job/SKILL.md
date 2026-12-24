@@ -384,9 +384,9 @@ First, every run: step 11 (sync and clean up). Then:
    4. No round has a `review.md`, and `reviewsPosted` is 0 → `gh pr comment <prUrl> --body "No AI review ran: <rated low risk | a human approved it first>. Checks passed locally."`, then `reviewsPosted` = N.
 7. CI:
    - `CONFIG.ci.required` false → write `ci.md`: `CI: OFF` → 8.8.
-   - Otherwise: note `waiting for CI`. Run `gh pr checks <prUrl> --watch --interval 20`, then `gh pr checks <prUrl> --json name,bucket,link`.
+   - Otherwise: note `waiting for CI`. Run `gh pr checks <prUrl> --watch --interval 20`, then `gh pr checks <prUrl> --json name,bucket,link`. Headless → neither works with the factory's token. Run `node "${CLAUDE_PLUGIN_ROOT}/runner/ci.mjs" <REPO> <sha>` instead, with the full sha of `git -C <WS> rev-parse HEAD`: it waits up to 9 minutes and prints the same JSON. `[]` means no checks reported.
      - Every bucket is `pass` or `skipping` → `ci.md`: `CI: PASS` with the check list → 8.8.
-     - "no checks reported" → wait with one more `--watch` run. Still none → `ci.md`: `CI: NONE` → step 7 "no CI checks on the PR".
+     - "no checks reported" → wait with one more `--watch` run. Headless: `[]` is already final. Still none → `ci.md`: `CI: NONE` → step 7 "no CI checks on the PR".
      - Any `fail` or `cancel` → `ci.md`: `CI: FAIL`, with the failed names and links.
        - `ciFixes` below `LIMITS.ciFixes` → step 10.
        - Otherwise → step 7 "CI still red after <ciFixes> fixes".

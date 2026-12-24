@@ -128,6 +128,7 @@ test("an ai-ready issue: a job, its question on the issue, then the answer", () 
   const settings = JSON.parse(call.args[call.args.indexOf("--settings") + 1]);
   assert.deepEqual(settings.permissions.allow, [
     `Edit(/${p.root}/.ai-factory/**)`,
+    `Bash(node "${join(PLUGIN, "runner", "ci.mjs")}" *)`,
   ]);
   const ticket = readFileSync(
     join(p.root, ".ai-factory/data/tickets/3.md"),

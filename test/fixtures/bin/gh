@@ -76,7 +76,14 @@ if (process.env.GH_STATE) {
   const who = /^repos\/o\/r\/collaborators\/(.+)\/permission$/.exec(b ?? "");
   if (a === "api" && who)
     done(state.writers.includes(who[1]) ? "write" : "read");
-  const issue = state.issues[c];
+  if (a === "run" && b === "list") {
+    // Each look at the runs is the next entry; the last one stays.
+    done(JSON.stringify(state.looks.length > 1 ? state.looks.shift() : state.looks[0]));
+  }
+  if (a === "run" && b === "view") done(JSON.stringify({ jobs: state.jobs }));
+  if (a === "api" && /\/commits\/\w+\/status$/.test(b))
+    done(JSON.stringify({ statuses: state.statuses ?? [] }));
+  const issue = state.issues?.[c];
   if (a === "issue" && b === "edit") {
     const list = (name) => (args.includes(name) ? option(name).split(",") : []);
     for (const label of list("--remove-label"))

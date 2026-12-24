@@ -123,7 +123,12 @@ function runClaude(limits, { trigger, ticket, jobId = null, prompt, extra = [] }
       // the worktree.
       "--settings",
       JSON.stringify({
-        permissions: { allow: [`Edit(/${root}/.ai-factory/**)`] },
+        permissions: {
+          allow: [
+            `Edit(/${root}/.ai-factory/**)`,
+            `Bash(node "${join(PLUGIN, "runner", "ci.mjs")}" *)`,
+          ],
+        },
       }),
       "--permission-prompts",
       "none",
@@ -342,7 +347,7 @@ function findReply(gh, job) {
     ...(job.prUrl ? gh.pr(job.prUrl).comments : []),
   ]
     .filter((c) => c.createdAt > since && !isOwn(c))
-    .sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const reply = readReply(comments, accepts);
   return reply && { ...reply, issue };
 }
