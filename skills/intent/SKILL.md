@@ -23,11 +23,12 @@ Paths: `.ai-factory/` is in the project root, never in a job worktree. Give file
 2. Propose 3–6 candidate tasks, one line each: what, why, size S/M/L, overlap with queued or running work. Leave out anything queued or running.
 3. AskUserQuestion with multiSelect: which to take, in what order, what to drop.
 4. Draft each chosen task, one at a time.
-5. End: list the task files written and the backlog order. Next step: `/ai-factory:job <NNN>-<slug>` or `/ai-factory:job next`.
+5. `headless` is in `config.json` → place the tasks, see Placing.
+6. End: list the task files written and the backlog order. Next step: `/ai-factory:job <NNN>-<slug>` or `/ai-factory:job next`.
 
 ## Mode: <feature idea>
 
-Draft it. End as in `next` step 5.
+Draft it. End as in `next` steps 5–6.
 
 ## Mode: refine <job-id>
 
@@ -99,6 +100,17 @@ Draft it. End as in `next` step 5.
 
    - Append `- [ ] <NNN>-<slug>` to `.ai-factory/backlog.md`, in the agreed order.
    - Never write an open question into a task file: get it answered, or the task waits.
+
+## Placing
+
+A task lives in one place only: the project or GitHub. In both, it would be built twice.
+
+1. Ask once for all drafted tasks:
+   - "Keep them in the project" (recommended): you start each with `/ai-factory:job`. Nothing more to do.
+   - "Make them GitHub issues": each starts when you label it `ai-ready`.
+2. GitHub → for each task: `gh issue create --repo <config.repo> --title "<title>" --body-file <the task file>`. No label. It worked → remove its line from `.ai-factory/backlog.md` and delete its task file. It failed → keep both and say so.
+
+Never create an issue without this answer.
 
 ## Rules
 

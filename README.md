@@ -35,8 +35,14 @@ You need [Claude Code](https://claude.com/claude-code), Node 22.13 or later, git
 
 You get a pull request. Merge it on GitHub, or run `/ai-factory:job approve <job-id>`.
 
-Tasks can also come from GitHub Issues, and jobs can run without you:
-[Unattended runs](container/README.md).
+There are two separate ways to start a job:
+
+| | In your terminal | From GitHub Issues |
+| --- | --- | --- |
+| Task | a task in the project, or text you type | an issue |
+| Start | `/ai-factory:job next` or `/ai-factory:job <task>` | label the issue `ai-ready` |
+| Questions | in the session | in comments on the issue |
+| Needs | an open Claude Code session | a [container](container/README.md) that keeps running |
 
 Jobs start from the base branch on GitHub, not your local copy. Push your commits before
 starting a job, and run `git pull` after a merge. A job checks this and asks before it
@@ -96,7 +102,7 @@ the defaults, so you only answer what's new.
 | `/ai-factory:intent next`                | Propose the next tasks and shape the ones you pick   |
 | `/ai-factory:intent <idea>`              | Shape one task                                       |
 | `/ai-factory:job next`                   | Start a job from the next task in the backlog        |
-| `/ai-factory:job <task>`                 | Start a job from a task id, a line of text or an issue (`#12`) |
+| `/ai-factory:job <task>`                 | Start a job from a task id or a line of text         |
 | `/ai-factory:job approve <job-id>`       | Approve what a job waits for: spec, escalation, merge |
 | `/ai-factory:job rework <job-id> <note>` | Send a job back to the builder with your note        |
 | `/ai-factory:job resume <job-id>`        | Continue a job in this session                       |
@@ -152,9 +158,7 @@ gets a spec, a build and your checks, and only risky work gets every step.
 - **Gates.** Your checks must pass before review, and again when the base branch has moved. CI must be green,
   and the branch must contain the latest base branch, before a merge.
 - **CI fixes.** When CI fails on the PR, a fixer agent finds and fixes the cause.
-- **GitHub Issues.** Label an issue `ai-ready` and `/ai-factory:job next` takes it. The PR
-  closes it.
-- **Unattended runs.** A small runner in a container starts jobs from labelled issues. A run
+- **GitHub Issues, unattended.** Label an issue `ai-ready` and a container builds it. A run
   never waits: it asks on the issue and ends, and your reply starts the next one. It has
   limits per day and per run, and it never merges.
   [How to start it](container/README.md).
@@ -230,12 +234,11 @@ or edit the file.
 | `commands.format`               | formatters and linters in fix mode, run on changed files  | detected             |
 | `commands.install`              | runs in each new worktree                                 | detected             |
 | `commands.dev`                  | dev server, with `{port}`                                 | detected or none     |
-| `sources`                       | where tasks come from: `local` or `github`; the first one counts | `[{"type":"local"}]` |
 | `checkpoints.spec`              | `always`, `high-risk` or `never`                          | `always`             |
 | `delivery.autoMerge`            | merge reviewed jobs on green CI without asking; low-risk jobs without UI changes wait for you | `false`              |
 | `ci.required`, `ci.waitMinutes` | wait for the PR's CI                                      | `true`, `10`         |
 | `review.browser`                | compare UI changes with the old version in a browser      | `false`              |
-| `headless`                      | unattended runs: spec approval (`always`, `high-risk`, `never`), `jobsPerDay`, `exploresPerDay`, and `budgetUsd`, `maxTurns`, `maxMinutes` per run | none: off |
+| `headless`                      | jobs from GitHub Issues: spec approval (`always`, `high-risk`, `never`), `jobsPerDay`, `exploresPerDay`, and `budgetUsd`, `maxTurns`, `maxMinutes` per run | none: off |
 | `limits`                        | gate failures, review rounds, CI fixes, automatic reworks, test disputes | `3`, `2`, `3`, `2`, `2` |
 
 ### Look inside the audit log
@@ -282,7 +285,7 @@ whole session and limits which hosts it can reach.
 
 ## Roadmap
 
-- Jira Cloud; several sources at once
+- Jira Cloud, next to GitHub Issues
 - Evals: production scorecard and an LLM judge on every merged job
 - Server mode; replay evals
 

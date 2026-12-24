@@ -86,17 +86,16 @@ At most two AskUserQuestion rounds. The first option is recommended.
 
 | Question                                                            | Options                                                                            | Config                                             |
 | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------- |
-| Where do tasks come from?                                           | Local backlog file (recommended) / GitHub Issues with the label `ai-ready`. Tell the user Jira comes later. | `sources: [{"type":"local"}]`, `[{"type":"github"}]` |
 | When should a spec wait for your approval?                          | Always / Only high-risk jobs / Never                                               | `checkpoints.spec`: `always`, `high-risk`, `never` |
 | How should finished work land?                                      | PR only, I merge / Auto-merge reviewed jobs when CI is green; low-risk jobs without UI changes get no review and wait for me                           | `delivery.autoMerge`: `false`, `true`              |
 | Does the repo run CI on pull requests? Ask only if no CI was found. | No CI: don't wait / It has CI                                                      | `ci.required`                                      |
 | Check UI changes in a real browser? Ask only if dev was found.      | No (recommended without agent-browser) / Yes (needs `agent-browser`)               | `review.browser`                                   |
 
-GitHub Issues chosen → one more round:
+Then one more round, about GitHub Issues. Say first: "Tasks in this project start when you run /ai-factory:job. That always works. GitHub Issues are a second, separate way: you label an issue, and a container builds it without a terminal."
 
 | Question | Options | Config |
 | -------- | ------- | ------ |
-| Should jobs also start without you, from labelled issues? | No / Yes: a runner in a container starts them, asks on the issue and never merges | no `headless` key / `headless` |
+| Should labelled GitHub issues start jobs by themselves? | No (recommended) / Yes: needs a container that keeps running; it asks on the issue and never merges | no `headless` key / `headless` |
 | Only if yes: when should a spec wait for your approval on the issue? | Only high-risk jobs (recommended) / Always / Never | `headless.spec`: `high-risk`, `always`, `never` |
 | Only if yes: what are the limits? | 3 new jobs a day, $10 and 2 hours per run (recommended) / Change | `headless.jobsPerDay`, `headless.budgetUsd`, `headless.maxMinutes` |
 
@@ -116,7 +115,6 @@ Show each file's new content, or the change for existing files. Ask "Write these
        "format": ["<format command>"],
        "dev": "<dev with {port}, or null>"
      },
-     "sources": [{ "type": "local" }],
      "checkpoints": { "spec": "always" },
      "delivery": { "autoMerge": false },
      "ci": { "required": true, "waitMinutes": 10 },
@@ -130,7 +128,7 @@ Show each file's new content, or the change for existing files. Ask "Write these
      }
    }
    ```
-   Unattended runs chosen → add:
+   Issues start jobs → add the block below. Not chosen → no such key. An old `sources` key → remove it.
    ```json
    "headless": {
      "spec": "high-risk",
@@ -144,7 +142,7 @@ Show each file's new content, or the change for existing files. Ask "Write these
 2. `.claude/settings.json`: keep every existing entry and add the missing ones.
    - `permissions.allow`:
      - `Bash(git *)`, `Bash(gh pr *)`, `Bash(gh run view *)`, `Bash(gh auth status)`
-     - source `github`: `Bash(gh issue view *)`, `Bash(gh issue list *)`, `Bash(gh issue edit *)`, `Bash(gh issue close *)`
+     - `headless` set: `Bash(gh issue list *)`, `Bash(gh issue create *)`
      - `Bash(<cmd>*)` for the install command, each check and each format command
      - `Bash(<dev command up to {port}>*)` if dev is set
      - `Bash(agent-browser *)` if browser review is on
@@ -180,8 +178,8 @@ Report each item as ✓ or ✗ with a one-line detail.
    3. Stop the background shell with TaskStop.
 6. `git -C <ROOT> worktree remove --force <WORKTREES>/_verify`
 7. `.ai-factory/backlog.md` reads.
-8. Source `github`: `gh label list --repo <REPO> --limit 200 --json name`. For each missing label, `gh label create <name> --repo <REPO> --description "<text>" --color <color>`. Ask once before creating them.
-   - `ai-explore`, "Check this issue against the code first", `1D76DB` (only with `headless`)
+8. `headless` set: `gh label list --repo <REPO> --limit 200 --json name`. For each missing label, `gh label create <name> --repo <REPO> --description "<text>" --color <color>`. Ask once before creating them.
+   - `ai-explore`, "Check this issue against the code first", `1D76DB`
    - `ai-ready`, "Ready for the AI Factory: labelling starts a job", `0E8A16`
    - `ai-in-progress`, "The AI Factory is working on this issue", `FBCA04`
    - `needs-human`, "The AI Factory asked something: reply on the issue", `D93F0B`
@@ -199,6 +197,6 @@ Report each item as ✓ or ✗ with a one-line detail.
 3. End with the next steps:
    - commit `.ai-factory/config.json`, `.ai-factory/backlog.md`, `.claude/settings.json`, `.gitignore`, `CLAUDE.md`
    - open a new Claude Code session in this repo
-   - source `local`: run `/ai-factory:job next`. Source `github`: add the label `ai-ready` to an issue, then run it
-   - `headless` set: start the container as described in `${CLAUDE_PLUGIN_ROOT}/container/README.md`
+   - tasks in this project: run `/ai-factory:job next`
+   - `headless` set, for issues: start the container as described in `${CLAUDE_PLUGIN_ROOT}/container/README.md`, then label an issue `ai-ready`. Nothing to run in the terminal
    - `/ai-factory:job board` opens the dashboard

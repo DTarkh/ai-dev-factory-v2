@@ -10,7 +10,8 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 
-const { HOME, FACTORY_REPO, GH_TOKEN, GIT_NAME, GIT_EMAIL } = process.env;
+const { HOME, FACTORY_REPO, FACTORY_BRANCH, GH_TOKEN, GIT_NAME, GIT_EMAIL } =
+  process.env;
 const work = process.env.FACTORY_WORK ?? "/work";
 const repo = join(work, "repo");
 const worktrees = join(work, "worktrees");
@@ -48,9 +49,16 @@ run("gh", ["auth", "setup-git"]);
 
 if (!existsSync(join(repo, ".git")))
   run("gh", ["repo", "clone", FACTORY_REPO, repo]);
-else run("git", ["-C", repo, "pull", "--ff-only", "--quiet"]);
+// The branch with the factory's settings, which may not be the repo's default branch.
+if (FACTORY_BRANCH) {
+  run("git", ["-C", repo, "fetch", "--quiet", "origin", FACTORY_BRANCH]);
+  run("git", ["-C", repo, "switch", "--quiet", FACTORY_BRANCH]);
+}
+run("git", ["-C", repo, "pull", "--ff-only", "--quiet"]);
 if (!existsSync(join(repo, ".ai-factory", "config.json")))
-  fail(`${FACTORY_REPO} has no .ai-factory/config.json: run /ai-factory:setup and push it`);
+  fail(
+    `${FACTORY_REPO}, branch ${FACTORY_BRANCH || "default"}, has no .ai-factory/config.json: run /ai-factory:setup and push it, or set FACTORY_BRANCH`,
+  );
 
 // Claude Code ignores a project's shared permissions until someone trusts the folder.
 editJson(join(HOME, ".claude.json"), (data) => {

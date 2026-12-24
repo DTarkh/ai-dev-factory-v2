@@ -38,7 +38,7 @@ function setup(issues, headless = {}) {
   mkdirSync(join(root, ".ai-factory"));
   writeFileSync(
     join(root, ".ai-factory", "config.json"),
-    JSON.stringify({ repo: "o/r", sources: [{ type: "github" }], headless }),
+    JSON.stringify({ repo: "o/r", headless }),
   );
   const stateFile = join(root, "gh.json");
   const log = join(root, "claude.log");
@@ -98,15 +98,15 @@ const asks = (waiting, text = "Which year?") => ({
   files: { "jobs/footer-1a2b/question.md": text },
 });
 
-test("runs only in the container, unless told otherwise; needs the github source", () => {
+test("runs only in the container, unless told otherwise; needs the headless settings", () => {
   const p = setup({});
   assert.match(p.once({}, []).stderr, /belong in the container/);
   assert.equal(p.once({}, [], { AI_FACTORY_CONTAINER: "1" }).status, 0);
   writeFileSync(
     join(p.root, ".ai-factory/config.json"),
-    JSON.stringify({ repo: "o/r", sources: [{ type: "local" }] }),
+    JSON.stringify({ repo: "o/r" }),
   );
-  assert.match(p.once().stderr, /need GitHub Issues/);
+  assert.match(p.once().stderr, /issues don't start jobs/);
 });
 
 test("nothing to do: Claude isn't started", () => {

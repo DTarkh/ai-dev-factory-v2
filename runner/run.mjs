@@ -41,9 +41,9 @@ const DEFAULTS = {
 function loadSetup() {
   const config = readJson(join(root, ".ai-factory", "config.json"));
   if (!config) throw new Error("no .ai-factory/config.json: run /ai-factory:setup");
-  if (config.sources?.[0]?.type !== "github" || !config.headless)
+  if (!config.headless)
     throw new Error(
-      "headless runs need GitHub Issues as the task source: run /ai-factory:setup",
+      "issues don't start jobs in this project (no `headless` in config.json): run /ai-factory:setup",
     );
   return { repo: config.repo, limits: { ...DEFAULTS, ...config.headless } };
 }

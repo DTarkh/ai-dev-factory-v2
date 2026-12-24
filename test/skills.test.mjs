@@ -138,12 +138,14 @@ test("job skill: headless runs ask on the issue and never merge", () => {
     assert.ok(reply.includes(`- \`${waiting}\``), waiting);
 });
 
-test("job skill: a GitHub issue is claimed, closed by its PR, never made ready again", () => {
-  const text = skill("job");
-  assert.match(text, /gh issue list --repo <REPO> --label ai-ready/);
-  assert.match(text, /--remove-label ai-ready,needs-human --add-label ai-in-progress/);
-  assert.ok(text.includes("adds the line `Closes #<n>`"));
-  assert.doesNotMatch(text, /--add-label ai-ready/);
+test("the terminal and GitHub Issues are two separate ways", () => {
+  const job = skill("job");
+  assert.doesNotMatch(job, /gh issue|CONFIG\.sources|ai-in-progress/);
+  assert.match(job, /`next`: in `<ROOT>\/\.ai-factory\/backlog\.md`/);
+  assert.match(job, /not headless → say: "Issues start by themselves/);
+  assert.ok(job.includes("adds the line `Closes #<n>`"));
+  assert.doesNotMatch(skill("setup"), /"sources"/);
+  assert.match(skill("intent"), /A task lives in one place only/);
 });
 
 test("explore skill: user-invoked, writes one file, no commands", () => {

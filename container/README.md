@@ -5,7 +5,7 @@ The container watches the issues of one repo. It starts a job for an issue label
 
 ## Start it
 
-1. In the repo, run `/ai-factory:setup`, choose GitHub Issues and unattended runs, and push
+1. In the repo, run `/ai-factory:setup`, say yes to GitHub Issues, and push
    the files it wrote.
 2. In this folder, copy `factory.env.example` to `factory.env` and fill it in. For Claude,
    run `claude setup-token` and paste the token.

@@ -1,7 +1,7 @@
 ---
 name: job
 description: AI Factory orchestrator. Runs one job in this session: task check, spec, build, gate, PR, CI, merge, with acceptance tests and review by risk.
-argument-hint: <task id | "task text" | #issue> | next | approve <job-id> | rework <job-id> <note> | resume <job-id> | fix-ci <job-id> | stop <job-id> | clean | status | board
+argument-hint: <task id | "task text"> | next | approve <job-id> | rework <job-id> <note> | resume <job-id> | fix-ci <job-id> | stop <job-id> | clean | status | board
 disable-model-invocation: true
 ---
 
@@ -39,7 +39,7 @@ The arguments start with `headless` → nobody can answer in this session. Remov
 ## Command rules
 
 - git in WS: `git -C <WS> <args>`. In ROOT only, as `git -C <ROOT> <args>`: `fetch origin <BASE>`, `worktree add|remove`, `branch -D <BRANCH>` after the worktree is removed, and the read-only checks of step 1.4.
-- gh: with the PR URL, or an issue number and `--repo <REPO>`, and an absolute path for `--body-file`. Never `cd` for gh.
+- gh: with the PR URL or `--repo <REPO>`, and an absolute path for `--body-file`. Never `cd` for gh.
 - Other commands in WS: `cd <WS> && <command>`, every time, even when the shell is already there. A hook refuses a check that would run outside WS.
 - One command per call. No pipes, `;`, redirects, `$(...)` or shell variables.
 - Read files with Read; search with Grep and Glob. No `cat`, `grep` or `find` in Bash.
@@ -209,10 +209,10 @@ First, every run: step 11 (sync and clean up). Then:
 ### 1. Create the job
 
 1. Resolve the task:
-   - `next`, and the first entry of `CONFIG.sources` is `github`: `gh issue list --repo <REPO> --label ai-ready --state open --limit 100 --json number,title`. Take the lowest number, as `github:<n>` below. None → print "No open issues with the label ai-ready." and stop.
-   - `next` otherwise: in `<ROOT>/.ai-factory/backlog.md`, the first line starting `- [ ] `. Item = the rest of the line, without backticks. If `<ROOT>/.ai-factory/tasks/<item>.md` exists, the task is that file (source `local`, id = item). Otherwise the task is the item text (source `local`, id = its slug). No such line → print "No ready tasks. Add one with /ai-factory:intent." and stop.
+   - `next`: in `<ROOT>/.ai-factory/backlog.md`, the first line starting `- [ ] `. Item = the rest of the line, without backticks. If `<ROOT>/.ai-factory/tasks/<item>.md` exists, the task is that file (source `local`, id = item). Otherwise the task is the item text (source `local`, id = its slug). No such line → print "No ready tasks. Add one with /ai-factory:intent." and stop.
    - A task id with `<ROOT>/.ai-factory/tasks/<id>.md` (with or without a `local:` prefix) → that file.
-   - `github:<n>` or `#<n>` → source `github`, id = `<n>`. Headless → Read `<ROOT>/.ai-factory/data/tickets/<n>.md`. Otherwise `gh issue view <n> --repo <REPO> --json number,title,body,url,state,labels`; closed, or labelled `ai-in-progress` → say so and stop.
+   - `github:<n>`, headless → source `github`, id = `<n>`, the text in `<ROOT>/.ai-factory/data/tickets/<n>.md`.
+   - `github:<n>`, `#<n>` or an issue URL, not headless → say: "Issues start by themselves: add the label ai-ready to the issue. That needs the running container, see container/README.md in the plugin. To build it here instead, give me the task as text." Stop.
    - Anything else → free text (source `text`).
 2. Job id: the task id or a title slug (kebab-case, at most 40 characters), plus `-` and 4 random lowercase hex characters.
 3. Glob `<ROOT>/.ai-factory/data/jobs/*/status.json`. A job with this `sessionId` whose stage isn't `merged`, `stopped` or `pr` → say "one job per session" and stop.
@@ -224,11 +224,11 @@ First, every run: step 11 (sync and clean up). Then:
       - "Stop: I'll push first" (recommended) → print the commands to run (`git push origin <BASE>`, or commit first for dirty files), then `/ai-factory:job next` again. Stop.
       - "Start without them" → continue.
    5. BEHIND > 0 and AHEAD = 0 → print "Your local <BASE> is <BEHIND> commits behind GitHub; run git pull when convenient." Continue.
-5. Claim. Text tasks: nothing. Source `github`: `gh issue edit <n> --repo <REPO> --remove-label ai-ready,needs-human --add-label ai-in-progress`; headless: nothing, the runner did it. Backlog items: Edit the line to `- [x] <item> → <job-id>`. Read the backlog again. If the line shows another job id → go back to 1.
+5. Claim (backlog items only): Edit the line to `- [x] <item> → <job-id>`. Read the backlog again. If the line shows another job id → go back to 1.
 6. Ports: builder = the lowest of 5110, 5120, 5130, ... not used as `ports.builder` by a job whose stage isn't `merged` or `stopped`. reviewer = builder + 1. base = builder + 2.
 7. `git -C <ROOT> worktree add -b <BRANCH> <WS> origin/<BASE>`.
 8. `CONFIG.commands.install` set → `cd <WS> && <install>`. On failure: step 12, undo the claim (13.2), print the error and stop.
-9. Write `JOB/task.md`: the task file content, the issue's title and body (headless: the ticket file's content), or `# <text>`. End it with a blank line and `Source: <source>:<id>`; source `github` adds the line `Closes #<n>`.
+9. Write `JOB/task.md`: the task file content, the ticket file's content, or `# <text>`. End it with a blank line and `Source: <source>:<id>`; source `github` adds the line `Closes #<n>`.
 10. Write `JOB/context.md` and `JOB/status.json`, with stage `intake`.
 11. Print one line: the job id, JOB, WS and the task title.
 
@@ -397,7 +397,7 @@ First, every run: step 11 (sync and clean up). Then:
      1. Note `merging`. `gh pr merge <prUrl> --squash`.
      2. Hook refusal containing "doesn't contain the latest" → back to 8.2.
      3. Any other refusal → step 7 with the reason.
-     4. Merged → stage `merged`, `mergedAt` now, note `merged into <BASE>`, close the issue (11.2), then step 12.
+     4. Merged → stage `merged`, `mergedAt` now, note `merged into <BASE>`, then step 12.
    - Otherwise: stage `pr`, `waiting: merge`, note `PR ready: <prUrl>`. Print: "PR ready: <prUrl>. Merge it on GitHub, or run /ai-factory:job approve <job-id>."
 9. End: print three lines: the outcome, the review rounds, and the PR URL or the reason. Merged → add a fourth: "Run git pull on <BASE> in your checkout to get the merge."
 
@@ -425,11 +425,10 @@ Skip this step when a job with this `sessionId` has a stage other than `merged`,
 1. For each `<ROOT>/.ai-factory/data/jobs/*/status.json` with stage `pr` and a `prUrl`:
    1. `gh pr view <prUrl> --json state,mergedAt`.
    2. `OPEN`, or the command fails → leave the job.
-   3. `MERGED` → stage `merged`, `waiting: null`, `mergedAt` from the output, note `merged on GitHub`, close the issue (11.2), then step 12.
+   3. `MERGED` → stage `merged`, `waiting: null`, `mergedAt` from the output, note `merged on GitHub`, then step 12.
    4. `CLOSED` → step 13 with "PR closed on GitHub".
    5. Print one line: `<job-id>: <merged|closed> on GitHub`.
-2. Close the issue of a merged job: source `github` and not headless → `gh issue close <n> --repo <REPO>`, then `gh issue edit <n> --repo <REPO> --remove-label ai-in-progress`. GitHub closes it by itself only for PRs into the default branch. A failure is fine.
-3. For each job with stage `merged` or `stopped` whose WS still exists (Glob `<WS>/*` finds files) → step 12.
+2. For each job with stage `merged` or `stopped` whose WS still exists (Glob `<WS>/*` finds files) → step 12.
 
 ### 12. Clean up (job J)
 
@@ -445,7 +444,7 @@ Only for a job whose stage is `merged` or `stopped`, or before its `status.json`
 ### 13. Stop (reason R)
 
 1. Stage `stopped`, `waiting: null`, note R.
-2. Undo the claim. Backlog items: edit the line `- [x] <item> → <job-id>` back to `- [ ] <item>`. Source `github`, not headless: `gh issue edit <n> --repo <REPO> --remove-label ai-in-progress`. Never add `ai-ready` back: it would start again.
+2. Undo the claim. Backlog items: edit the line `- [x] <item> → <job-id>` back to `- [ ] <item>`.
 3. `prUrl` set and `gh pr view <prUrl> --json state` says `OPEN` → `gh pr close <prUrl> --comment "Stopped by AI Factory: <R>"`.
 4. Step 12. Print "<job-id>: stopped (<R>)" and stop.
 

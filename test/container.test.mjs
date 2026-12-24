@@ -49,6 +49,29 @@ test("prepare: trusts the clone and points Claude at the worktrees, on every sta
   });
 });
 
+test("prepare: uses the branch that has the settings", () => {
+  const { root, origin } = makeRepo();
+  sh(root, "git", ["switch", "-q", "-c", "development"]);
+  mkdirSync(join(root, ".ai-factory"));
+  writeFileSync(join(root, ".ai-factory", "config.json"), "{}");
+  sh(root, "git", ["add", "-A"]);
+  sh(root, "git", ["commit", "-qm", "setup"]);
+  sh(root, "git", ["push", "-q", "origin", "development"]);
+  const work = join(dirname(root), "work");
+  mkdirSync(work);
+  sh(work, "git", ["clone", "-q", origin, "repo"]);
+  const env = {
+    HOME: work,
+    FACTORY_WORK: work,
+    FACTORY_REPO: "o/r",
+    GH_TOKEN: "t",
+    ANTHROPIC_API_KEY: "t",
+  };
+  assert.match(prepare(env).stderr, /branch default, has no .*FACTORY_BRANCH/);
+  const r = prepare({ ...env, FACTORY_BRANCH: "development" });
+  assert.equal(r.status, 0, r.stderr);
+});
+
 test("prepare: says which setting is missing", () => {
   const env = { HOME: "/nonexistent", FACTORY_REPO: "o/r" };
   assert.match(prepare({ HOME: "/nonexistent" }).stderr, /FACTORY_REPO/);
