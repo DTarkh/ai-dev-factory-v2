@@ -1,0 +1,12 @@
+# Only what the factory needs at run time.
+*
+!.claude-plugin
+!agents
+!container
+!dashboard
+!hooks
+!runner
+!skills
+!templates
+!package.json
+**/*.env

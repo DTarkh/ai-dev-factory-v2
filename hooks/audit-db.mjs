@@ -1,4 +1,4 @@
-// The audit database: <repo>/.ai-factory/data/factory.db. Only hooks write to it.
+// The audit database: <repo>/.ai-factory/data/factory.db. Only the hooks and the runner write to it.
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 
@@ -47,6 +47,15 @@ const MIGRATIONS = [
      sha256 text not null,
      content text not null,
      primary key (job_id, name)
+   ) strict;`,
+  // One row per unattended Claude run. The runner writes these.
+  `create table runs (
+     id integer primary key,
+     trigger text not null check (trigger in ('issue','reply','resume','explore')),
+     ticket text not null, job_id text, session_id text not null,
+     started_at text not null, ended_at text,
+     result text, reason text, cost_usd real,
+     settled integer not null default 0
    ) strict;`,
 ];
 

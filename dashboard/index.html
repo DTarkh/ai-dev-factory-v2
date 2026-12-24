@@ -383,7 +383,7 @@
   const LIVE = new Set(['intake', 'spec', 'tests', 'build', 'gate', 'review', 'ship']);
   const FINAL = new Set(['merged', 'stopped', 'pr']);
   const REVIEWERS = [['reviewer', 'review']];
-  const WAITING = { 'spec-approval': 'approve spec', escalation: 'your call', merge: 'merge PR' };
+  const WAITING = { 'spec-approval': 'approve spec', escalation: 'your call', merge: 'merge PR', intake: 'answer questions', 'run-stopped': 'run stopped' };
 
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) =>
@@ -522,13 +522,9 @@
   };
 
   const hint = (job) => {
-    const issue = /^issue-(\d+)-/.exec(job.id)?.[1];
-    if (issue && job.stage === 'needs-human') return job.prUrl
-      ? `review the PR: merge it to approve<br>or comment on issue #${esc(issue)} and add ai-ready`
-      : `answer on issue #${esc(issue)}<br>then add the ai-ready label again`;
-    if (job.waiting === 'spec-approval') return job.mode === 'headless'
-      ? `/ai-factory:job approve ${esc(job.id)} (approves the spec)<br>/ai-factory:job resume ${esc(job.id)}`
-      : `answer in the job's session<br>/ai-factory:job resume ${esc(job.id)}`;
+    if (job.issue && job.mode === 'headless' && job.waiting && job.waiting !== 'merge')
+      return `reply on issue #${esc(job.issue)}`;
+    if (job.waiting === 'spec-approval') return `answer in the job's session<br>/ai-factory:job resume ${esc(job.id)}`;
     if (job.stage === 'needs-human') return `/ai-factory:job approve ${esc(job.id)}<br>/ai-factory:job rework ${esc(job.id)} …`;
     return '';
   };

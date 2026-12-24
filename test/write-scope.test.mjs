@@ -64,6 +64,7 @@ test("the orchestrator writes job files, backlog and tasks, never agent files or
     [join(root, ".ai-factory", "backlog.md"), 0],
     [join(root, ".ai-factory", "tasks", "004-x.md"), 0],
     [join(dir, "before", "base.md"), 0],
+    [join(dir, "reply.md"), 2],
     [join(dir, "spec.md"), 2],
     [join(dir, "pr-body.md"), 2],
     [join(dir, "round-1", "review.md"), 2],

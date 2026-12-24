@@ -1,0 +1,20 @@
+name: ai-factory
+services:
+  factory:
+    build:
+      context: ..
+      dockerfile: container/Dockerfile
+    # The firewall needs these. The factory itself runs without them.
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN, NET_RAW, SETUID, SETGID, SETPCAP, CHOWN, DAC_OVERRIDE, KILL]
+    sysctls:
+      net.ipv6.conf.all.disable_ipv6: 1
+    env_file: factory.env
+    volumes:
+      - work:/work
+      - home:/home/node
+    restart: unless-stopped
+volumes:
+  # The clone, its jobs and worktrees. A paused job needs it: don't delete it.
+  work:
+  home:

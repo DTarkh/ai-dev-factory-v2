@@ -408,3 +408,44 @@ test("merge gate: refuses a branch that changed locked tests or weakened tests",
   );
   assert.equal(bash(p.root, undefined, `gh pr merge ${PR} --squash`, GREEN), 0);
 });
+
+test("headless: no merge, no issue writes, no push without a job", () => {
+  const { root, dir } = pushed();
+  approveByHuman(dir);
+  const headless = (cwd, command, agent) =>
+    hook(
+      "bash-guard",
+      cwd,
+      { agent_type: agent, tool_input: { command } },
+      { ...env(GREEN), AI_FACTORY_HEADLESS: "1" },
+    );
+  assert.equal(bash(root, undefined, `gh pr merge ${PR} --squash`, GREEN), 0);
+  assert.match(
+    headless(root, `gh pr merge ${PR} --squash`).stderr,
+    /never merges/,
+  );
+  assert.equal(headless(root, "gh issue comment 3 --body hi").status, 2);
+  assert.equal(headless(root, "gh api repos/o/r/issues").status, 2);
+  assert.equal(headless(root, "gh issue view 3").status, 0);
+
+  const idle = makeRepo().root;
+  assert.equal(headless(idle, `gh pr merge ${PR}`).status, 2);
+  assert.equal(headless(idle, `git -C ${idle} push origin main`).status, 2);
+  assert.equal(
+    headless(idle, `git -C ${idle} push origin --delete factory/a-1b2c`).status,
+    0,
+  );
+  assert.equal(
+    headless(idle, `git -C ${idle} push origin --delete factory/a main`).status,
+    2,
+  );
+});
+
+test("agents can't write on issues; the orchestrator can", () => {
+  const { root } = project();
+  const edit = "gh issue edit 3 --repo o/r --add-label ai-in-progress";
+  assert.equal(bash(root, "ai-factory:builder", edit), 2);
+  assert.equal(bash(root, "ai-factory:builder", "gh api user"), 2);
+  assert.equal(bash(root, "ai-factory:builder", "gh issue view 3"), 0);
+  assert.equal(bash(root, undefined, edit), 0);
+});

@@ -39,6 +39,9 @@ export function scopeProblem(job, agent, target) {
       ? null
       : `${agent ?? "orchestrator"} may only write ${description} during job ${job.id}; refused: ${path}`;
 
+  if (jobFile === "reply.md")
+    return "reply.md holds the human's words; only the runner writes it";
+
   switch (agent) {
     case null: {
       const factoryFile =

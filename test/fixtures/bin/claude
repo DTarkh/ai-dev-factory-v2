@@ -1,0 +1,35 @@
+#!/usr/bin/env node
+// Plays one Claude run. CLAUDE_PLAY: { files: { path: text }, status, out, exit }.
+// `status` is merged into jobs/<status.id>/status.json with this run's session id.
+const { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } = require("node:fs");
+const { dirname, join } = require("node:path");
+const args = process.argv.slice(2);
+appendFileSync(
+  process.env.CLAUDE_LOG,
+  `${JSON.stringify({ args, headless: process.env.AI_FACTORY_HEADLESS })}\n`,
+);
+const play = JSON.parse(process.env.CLAUDE_PLAY || "{}");
+const data = join(process.cwd(), ".ai-factory", "data");
+const write = (path, text) => {
+  mkdirSync(dirname(join(data, path)), { recursive: true });
+  writeFileSync(join(data, path), text);
+};
+if (play.status) {
+  const path = `jobs/${play.status.id}/status.json`;
+  const old = existsSync(join(data, path))
+    ? JSON.parse(readFileSync(join(data, path), "utf8"))
+    : { mode: "headless" };
+  const sessionId = args[args.indexOf("--session-id") + 1];
+  write(path, JSON.stringify({ ...old, sessionId, ...play.status }));
+}
+for (const [path, text] of Object.entries(play.files ?? {})) write(path, text);
+console.log(
+  JSON.stringify({
+    type: "result",
+    subtype: "success",
+    is_error: false,
+    total_cost_usd: 1.5,
+    ...play.out,
+  }),
+);
+process.exit(play.exit ?? 0);

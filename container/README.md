@@ -1,0 +1,70 @@
+# Unattended runs
+
+The container watches the issues of one repo. It starts a job for an issue labelled
+`ai-ready`, asks its questions on the issue, and opens a pull request. It never merges.
+
+## Start it
+
+1. In the repo, run `/ai-factory:setup`, choose GitHub Issues and unattended runs, and push
+   the files it wrote.
+2. In this folder, copy `factory.env.example` to `factory.env` and fill it in. For Claude,
+   run `claude setup-token` and paste the token.
+3. Start it:
+   ```bash
+   docker compose up --build --detach
+   docker compose logs --follow
+   ```
+
+`docker compose stop` pauses it. The jobs live in the `work` volume, and a job that waits for
+your reply needs it: don't delete the volume.
+
+## Labels
+
+| Label            | Meaning                                                    |
+| ---------------- | ---------------------------------------------------------- |
+| `ai-explore`     | check the issue against the code first, and list questions |
+| `ai-ready`       | start a job                                                |
+| `ai-in-progress` | a job works on it, or its pull request waits for you       |
+| `needs-human`    | it asked something: reply on the issue                     |
+
+## Replies
+
+Only comments from people with write access to the repo count.
+
+| Comment                     | When                                                             |
+| --------------------------- | ---------------------------------------------------------------- |
+| plain text                  | answers a question, or says what to change                       |
+| `/approve`                  | takes the recommended answers, the spec, or the work as it is    |
+| `/rework <what to change>`  | also on an open pull request                                     |
+| `/allow-test-changes <why>` | when a job stopped because it wanted to change tests or config   |
+| `/resume`                   | goes on after a run hit a limit or crashed                       |
+| `/stop`                     | ends the job and closes its pull request                         |
+
+## Limits
+
+`headless` in `.ai-factory/config.json`: new jobs and explores per 24 hours, and dollars,
+turns and minutes per run. Claude checks the budget between answers, so a run can end a
+little above it.
+
+## What protects you
+
+- Only Anthropic, GitHub, the npm registry and the hosts in `FACTORY_ALLOW` can be reached.
+- Everything after the firewall runs as a normal user without any special rights.
+- Text from people without write access never reaches the factory. When one of them edits an
+  issue after it was labelled, the label comes off.
+- A headless run can't merge and can't write on issues.
+
+What it doesn't stop: your repo's own code runs in the container, for example its tests, and
+can read the two tokens there and reach GitHub. So use a token for this one repo only, and
+protect the base branch on GitHub.
+
+## Not in the container yet
+
+A browser. With `review.browser` on, the reviewer says it couldn't use one and judges UI
+changes from the code.
+
+## Without the container
+
+`node <plugin>/runner/run.mjs once --on-host`, run in the repo, does one pass on your
+machine. Hooks stop mistakes there, but nothing isolates the run. Use it only for issues you
+wrote yourself.

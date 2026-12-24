@@ -77,6 +77,7 @@ function readJob(root, id, cost, history) {
     title: status.task?.title ?? null,
     sessionId: status.sessionId ?? null,
     mode: status.mode ?? "interactive",
+    issue: status.task?.source === "github" ? status.task.id : null,
     stage: status.stage,
     waiting: status.waiting ?? null,
     round: status.round ?? 0,

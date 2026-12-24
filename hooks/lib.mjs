@@ -24,6 +24,9 @@ export function block(reason) {
 
 export const allow = () => process.exit(0);
 
+// Set by the runner for a session nobody watches.
+export const isHeadless = () => process.env.AI_FACTORY_HEADLESS === "1";
+
 export function agentName(input) {
   const type = input.agent_type;
   return type ? type.split(":").pop() : null;

@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-const { appendFileSync } = require("node:fs");
+const { appendFileSync, readFileSync, writeFileSync } = require("node:fs");
 const args = process.argv.slice(2);
 if (process.env.GH_LOG)
   appendFileSync(process.env.GH_LOG, `${JSON.stringify(args)}\n`);
-const [a, b] = args;
+const [a, b, c] = args;
 if (a === "pr" && b === "checks") {
   if (!process.env.GH_CHECKS) {
     console.error("no checks reported on the 'factory/x' branch");
@@ -12,6 +12,92 @@ if (a === "pr" && b === "checks") {
   console.log(process.env.GH_CHECKS);
   process.exit(0);
 }
-if (a === "auth" && b === "status") process.exit(0);
+if (a === "auth") process.exit(0);
+
+// A small GitHub in the JSON file GH_STATE: { issues, prs, writers }.
+if (process.env.GH_STATE) {
+  const state = JSON.parse(readFileSync(process.env.GH_STATE, "utf8"));
+  const option = (name) => args[args.indexOf(name) + 1];
+  const done = (out) => {
+    writeFileSync(process.env.GH_STATE, JSON.stringify(state));
+    if (out !== undefined) console.log(out);
+    process.exit(0);
+  };
+  const fail = (text) => {
+    console.error(text);
+    process.exit(1);
+  };
+  if (state.down) fail("error connecting to api.github.com");
+  const nodes = (list = []) => ({ nodes: list });
+  if (a === "issue" && b === "list")
+    done(
+      JSON.stringify(
+        Object.entries(state.issues)
+          .filter(
+            ([, i]) => i.state !== "CLOSED" && i.labels.includes(option("--label")),
+          )
+          .map(([number]) => ({ number: Number(number) })),
+      ),
+    );
+  if (a === "api" && b === "graphql") {
+    const n = /^n=(\d+)$/m.exec(args.join("\n"))[1];
+    if (args.some((x) => x.includes("pullRequest(")))
+      done(
+        JSON.stringify({
+          data: {
+            repository: {
+              pullRequest: {
+                state: state.prs[n].state,
+                comments: nodes(state.prs[n].comments),
+              },
+            },
+          },
+        }),
+      );
+    const i = state.issues[n];
+    if (!i) fail(`GraphQL: Could not resolve to an Issue with the number of ${n}.`);
+    done(
+      JSON.stringify({
+        data: {
+          repository: {
+            issue: {
+              ...i,
+              number: Number(n),
+              url: `https://github.com/o/r/issues/${n}`,
+              labels: nodes(i.labels.map((name) => ({ name }))),
+              timelineItems: nodes(i.events),
+              comments: nodes(i.comments),
+            },
+          },
+        },
+      }),
+    );
+  }
+  const who = /^repos\/o\/r\/collaborators\/(.+)\/permission$/.exec(b ?? "");
+  if (a === "api" && who)
+    done(state.writers.includes(who[1]) ? "write" : "read");
+  const issue = state.issues[c];
+  if (a === "issue" && b === "edit") {
+    const list = (name) => (args.includes(name) ? option(name).split(",") : []);
+    for (const label of list("--remove-label"))
+      if (!issue.labels.includes(label)) fail(`'${label}' not found`);
+    issue.labels = issue.labels
+      .filter((l) => !list("--remove-label").includes(l))
+      .concat(list("--add-label"));
+    done();
+  }
+  if (a === "issue" && b === "comment") {
+    issue.comments.push({
+      body: readFileSync(0, "utf8"),
+      createdAt: new Date().toISOString(),
+      author: { login: "owner" },
+    });
+    done();
+  }
+  if (a === "issue" && b === "close") {
+    issue.state = "CLOSED";
+    done();
+  }
+}
 console.error(`fake gh: unsupported: ${args.join(" ")}`);
 process.exit(1);

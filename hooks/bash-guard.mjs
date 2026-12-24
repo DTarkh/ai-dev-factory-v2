@@ -8,6 +8,7 @@ import {
   allow,
   block,
   humanAllowsTestChanges,
+  isHeadless,
   isInside,
   readInput,
   realPath,
@@ -18,9 +19,27 @@ import { shellWrites } from "./shell-writes.mjs";
 
 const input = readInput();
 const job = activeJob(input);
+const command = input.tool_input?.command ?? "";
+const GH_WRITE =
+  /\bgh\s+(?:issue\s+(?!view\b|list\b|status\b)[\w-]+|label\s+(?!list\b)[\w-]+|api\b)/;
+
+// Nobody watches a headless run, so these hold before its job exists too.
+if (isHeadless()) {
+  if (/\bgh\s+pr\s+merge\b/.test(command))
+    block("a headless run never merges: a human merges the PR on GitHub");
+  if (GH_WRITE.test(command))
+    block("a headless run doesn't write on issues; the runner does");
+  if (
+    !job &&
+    /\bgit\b.*\bpush\b/.test(command) &&
+    !/^git -C ("[^"]+"|'[^']+'|\S+) push origin --delete factory\/[\w-]+$/.test(
+      command.trim(),
+    )
+  )
+    block("without an active job, a headless run only deletes factory/ branches");
+}
 if (!job) allow();
 
-const command = input.tool_input?.command ?? "";
 const agent = agentName(input);
 const { status, config } = job;
 const ws = job.workspace;
@@ -126,6 +145,9 @@ const ghPr =
   /\bgh\s+pr\s+(create|merge|close|comment|edit|ready|review)\b/.exec(command);
 if (ghPr && agent)
   block(`${agent} can't run gh pr ${ghPr[1]}; only the orchestrator does`);
+
+if (agent && GH_WRITE.test(command))
+  block(`${agent} can't change issues, labels or call gh api`);
 
 if (/\bgh\s+pr\s+merge\b/.test(command)) {
   if (/\s--admin\b/.test(command)) block("merging with --admin is not allowed");

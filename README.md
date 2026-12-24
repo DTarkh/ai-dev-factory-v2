@@ -35,6 +35,9 @@ You need [Claude Code](https://claude.com/claude-code), Node 22.13 or later, git
 
 You get a pull request. Merge it on GitHub, or run `/ai-factory:job approve <job-id>`.
 
+Tasks can also come from GitHub Issues, and jobs can run without you:
+[Unattended runs](container/README.md).
+
 Jobs start from the base branch on GitHub, not your local copy. Push your commits before
 starting a job, and run `git pull` after a merge. A job checks this and asks before it
 starts if you have unpushed or uncommitted work.
@@ -93,7 +96,7 @@ the defaults, so you only answer what's new.
 | `/ai-factory:intent next`                | Propose the next tasks and shape the ones you pick   |
 | `/ai-factory:intent <idea>`              | Shape one task                                       |
 | `/ai-factory:job next`                   | Start a job from the next task in the backlog        |
-| `/ai-factory:job <task>`                 | Start a job from a task id or a line of text         |
+| `/ai-factory:job <task>`                 | Start a job from a task id, a line of text or an issue (`#12`) |
 | `/ai-factory:job approve <job-id>`       | Approve what a job waits for: spec, escalation, merge |
 | `/ai-factory:job rework <job-id> <note>` | Send a job back to the builder with your note        |
 | `/ai-factory:job resume <job-id>`        | Continue a job in this session                       |
@@ -149,6 +152,12 @@ gets a spec, a build and your checks, and only risky work gets every step.
 - **Gates.** Your checks must pass before review, and again when the base branch has moved. CI must be green,
   and the branch must contain the latest base branch, before a merge.
 - **CI fixes.** When CI fails on the PR, a fixer agent finds and fixes the cause.
+- **GitHub Issues.** Label an issue `ai-ready` and `/ai-factory:job next` takes it. The PR
+  closes it.
+- **Unattended runs.** A small runner in a container starts jobs from labelled issues. A run
+  never waits: it asks on the issue and ends, and your reply starts the next one. It has
+  limits per day and per run, and it never merges.
+  [How to start it](container/README.md).
 - **Parallel jobs.** Each job has its own worktree, branch and ports.
 - **Guardrails.** Each agent writes only its own file, with the file tools or from Bash. Agents can't push, force-push,
   merge, or read `.env` files. Commits that delete or skip tests, add suppressions or
@@ -221,11 +230,12 @@ or edit the file.
 | `commands.format`               | formatters and linters in fix mode, run on changed files  | detected             |
 | `commands.install`              | runs in each new worktree                                 | detected             |
 | `commands.dev`                  | dev server, with `{port}`                                 | detected or none     |
-| `sources`                       | task sources                                              | `[{"type":"local"}]` |
+| `sources`                       | where tasks come from: `local` or `github`; the first one counts | `[{"type":"local"}]` |
 | `checkpoints.spec`              | `always`, `high-risk` or `never`                          | `always`             |
 | `delivery.autoMerge`            | merge reviewed jobs on green CI without asking; low-risk jobs without UI changes wait for you | `false`              |
 | `ci.required`, `ci.waitMinutes` | wait for the PR's CI                                      | `true`, `10`         |
 | `review.browser`                | compare UI changes with the old version in a browser      | `false`              |
+| `headless`                      | unattended runs: spec approval (`always`, `high-risk`, `never`), `jobsPerDay`, `exploresPerDay`, and `budgetUsd`, `maxTurns`, `maxMinutes` per run | none: off |
 | `limits`                        | gate failures, review rounds, CI fixes, automatic reworks, test disputes | `3`, `2`, `3`, `2`, `2` |
 
 ### Look inside the audit log
@@ -249,6 +259,7 @@ sqlite3 -box .ai-factory/data/factory.db "select ts, job_id, detail_json from ev
 | `jobs`      | job: title, risk, stage, PR, times                                           |
 | `steps`     | agent run: model, tokens, cost, verdict                                      |
 | `events`    | command, refused call, stage change or decision of yours                     |
+| `runs`      | unattended run: what started it, result, cost, why it stopped                |
 | `artifacts` | file kept when a job reaches its PR or ends: task, spec, reviews, the diff   |
 
 ### Safety
@@ -265,13 +276,12 @@ in the job's worktree. Only the finished PR goes to GitHub. Two layers protect y
    approving reviews unless you merge on GitHub: `/ai-factory:job approve` isn't a
    GitHub review.
 
-With tasks you write yourself, in your own repo, these two are enough. Before
-running untrusted tasks (GitHub Issues) or unattended runs, run Claude Code in a dev
-container: it isolates the whole session, and worktrees and the browser work inside it.
+With tasks you write yourself, in your own repo, these two are enough. Issues other people
+wrote, and unattended runs, belong in the [container](container/README.md): it isolates the
+whole session and limits which hosts it can reach.
 
 ## Roadmap
 
-- GitHub Issues as a task source; headless and scheduled runs
 - Jira Cloud; several sources at once
 - Evals: production scorecard and an LLM judge on every merged job
 - Server mode; replay evals

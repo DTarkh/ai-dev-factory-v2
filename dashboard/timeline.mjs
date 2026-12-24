@@ -20,6 +20,8 @@ const ROUTINE =
 const WAITING = {
   "spec-approval": "Waiting for you: approve the spec",
   escalation: "Waiting for you: decide how to go on",
+  intake: "Waiting for you: open questions about the task",
+  "run-stopped": "The run stopped: reply /resume or /stop on the issue",
   merge: "PR ready, waiting for you to merge",
 };
 const DECISIONS = {

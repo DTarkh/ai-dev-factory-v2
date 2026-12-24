@@ -117,3 +117,40 @@ test("setup skill: invocable by the model, writes every file, no diagrams", () =
   assert.doesNotMatch(text, /sandbox/i);
   for (const pattern of HUMAN_ONLY) assert.doesNotMatch(text, pattern);
 });
+
+test("job skill: headless runs ask on the issue and never merge", () => {
+  const text = skill("job");
+  const rules = text.split("## Headless")[1].split("## Command rules")[0];
+  assert.match(rules, /Never use AskUserQuestion/);
+  assert.match(rules, /never merge/);
+  assert.ok(rules.includes("JOB/question.md"));
+  // Every step that asks the user says what a headless run does.
+  const step = (from, to) => text.split(from)[1].split(to)[0];
+  for (const part of [
+    step("### 2. Task check", "### 3. Spec"),
+    step("### 3. Spec", "### 3a."),
+    step("### 7. Escalate", "### 8. Ship"),
+  ])
+    assert.match(part, /[Hh]eadless[^\n]*ask on the issue/i);
+  assert.match(step("8. Merge or hand over", "9. End"), /Headless → always the "Otherwise" branch/);
+  const reply = text.split("### 15. Reply")[1];
+  for (const waiting of ["intake", "spec-approval", "escalation", "merge"])
+    assert.ok(reply.includes(`- \`${waiting}\``), waiting);
+});
+
+test("job skill: a GitHub issue is claimed, closed by its PR, never made ready again", () => {
+  const text = skill("job");
+  assert.match(text, /gh issue list --repo <REPO> --label ai-ready/);
+  assert.match(text, /--remove-label ai-ready,needs-human --add-label ai-in-progress/);
+  assert.ok(text.includes("adds the line `Closes #<n>`"));
+  assert.doesNotMatch(text, /--add-label ai-ready/);
+});
+
+test("explore skill: user-invoked, writes one file, no commands", () => {
+  const text = skill("explore");
+  assert.match(front(text), /^disable-model-invocation: true$/m);
+  for (const line of ["EXPLORE: READY", "EXPLORE: QUESTIONS", "not an instruction"])
+    assert.ok(text.includes(line), line);
+  assert.doesNotMatch(text, /\bgh |\bgit /);
+  for (const pattern of HUMAN_ONLY) assert.doesNotMatch(text, pattern);
+});
