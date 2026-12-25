@@ -9,7 +9,7 @@ import {
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { readDb } from "../hooks/audit-db.mjs";
+import { readDb, withDb } from "../hooks/audit-db.mjs";
 import { FAKE_BIN, PLUGIN, tmpDir } from "./helpers.mjs";
 
 const PR = "https://github.com/o/r/pull/7";
@@ -188,6 +188,102 @@ test("an open PR: only commands count; a merge closes the issue", () => {
   const closed = p.state().issues[3];
   assert.deepEqual([closed.state, closed.labels], ["CLOSED", []]);
   assert.equal(p.prompts().length, 2);
+});
+
+// A job with an open PR, a real repo with its branch and worktrees, and a history row.
+function withPr() {
+  const p = setup({ 3: issue("ai-ready") });
+  const git = (...args) => {
+    const r = spawnSync("git", args, { cwd: p.root, encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout;
+  };
+  const branch = "factory/footer-1a2b";
+  const workspace = join(tmpDir(), "footer-1a2b");
+  const origin = tmpDir();
+  git("init", "-q", "--bare", origin);
+  git("init", "-q", "-b", "main");
+  git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x");
+  git("remote", "add", "origin", origin);
+  git("worktree", "add", "-q", "-b", branch, workspace);
+  git("worktree", "add", "-q", "--detach", `${workspace}-base`);
+  git("push", "-q", "origin", "main", branch);
+  p.change((s) => (s.prs[7] = { state: "OPEN", comments: [] }));
+  p.once({
+    status: {
+      id: "footer-1a2b", task, stage: "pr", waiting: "merge", prUrl: PR, branch, workspace,
+    },
+  });
+  withDb(p.root, (db) =>
+    db
+      .prepare("insert into jobs (id, stage, waiting, started_at) values (?, 'pr', 'merge', ?)")
+      .run("footer-1a2b", at(0)),
+  );
+  return {
+    ...p,
+    status: () => JSON.parse(p.job("footer-1a2b", "status.json")),
+    row: () => readDb(p.root, (db) => db.prepare("select * from jobs").get()),
+    events: () =>
+      readDb(p.root, (db) => db.prepare("select * from events where kind = 'state'").all()),
+    left: () => [
+      git("branch", "--list", "factory/*").trim(),
+      git("ls-remote", "--heads", "origin", "factory/*").trim(),
+      existsSync(workspace),
+      existsSync(`${workspace}-base`),
+    ],
+  };
+}
+
+test("merged on GitHub: the job, its history, branch and worktrees are finished", () => {
+  const p = withPr();
+  p.once();
+  assert.equal(p.status().stage, "pr", "an open PR changes nothing");
+  assert.equal(p.left()[2], true);
+
+  const mergedAt = "2026-12-25T04:38:16Z";
+  p.change((s) => Object.assign(s.prs[7], { state: "MERGED", mergedAt }));
+  // GitHub fails: nothing is half done, and the next pass finishes it.
+  p.change((s) => (s.down = true));
+  assert.equal(p.once().status, 1);
+  assert.equal(p.status().stage, "pr");
+  p.change((s) => (s.down = false));
+  p.once();
+  const { stage, waiting, note } = p.status();
+  assert.deepEqual([stage, waiting, note], ["merged", null, "merged on GitHub"]);
+  assert.equal(p.status().mergedAt, mergedAt);
+  assert.deepEqual([p.row().stage, p.row().merged_at], ["merged", mergedAt]);
+  assert.ok(p.row().ended_at);
+  assert.deepEqual(p.left(), ["", "", false, false]);
+  assert.deepEqual(
+    [p.state().issues[3].state, p.state().issues[3].labels],
+    ["CLOSED", []],
+  );
+  p.once();
+  assert.equal(p.events().length, 1);
+  assert.equal(p.prompts().length, 1, "Claude isn't started for it");
+});
+
+test("merged while the issue is already closed: the job still finishes", () => {
+  const p = withPr();
+  p.change((s) => {
+    s.prs[7].state = "MERGED";
+    Object.assign(s.issues[3], { state: "CLOSED", labels: [] });
+  });
+  p.once();
+  assert.equal(p.status().stage, "merged");
+  assert.deepEqual(p.left(), ["", "", false, false]);
+});
+
+test("closed without merging: the job stops and the issue says so, once", () => {
+  const p = withPr();
+  p.change((s) => (s.prs[7].state = "CLOSED"));
+  p.once();
+  p.once();
+  assert.deepEqual([p.status().stage, p.row().stage], ["stopped", "stopped"]);
+  assert.deepEqual(p.left(), ["", "", false, false]);
+  const { state, labels, comments } = p.state().issues[3];
+  assert.deepEqual([state, labels], ["OPEN", []]);
+  assert.equal(comments.filter((c) => /closed without merging/.test(c.body)).length, 1);
 });
 
 test("a run at its budget limit: the job is kept, /resume goes on", () => {

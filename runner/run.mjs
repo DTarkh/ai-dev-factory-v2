@@ -16,7 +16,7 @@ import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
-import { clip, now, withDb } from "../hooks/audit-db.mjs";
+import { addEvent, clip, now, withDb } from "../hooks/audit-db.mjs";
 import { jobsDir, readJson } from "../hooks/lib.mjs";
 import { github, isOwn, LABELS } from "./github.mjs";
 
@@ -80,6 +80,7 @@ function lock() {
 
 const jobDir = (id) => join(jobsDir(root), id);
 const statusFile = (id) => join(jobDir(id), "status.json");
+const isOver = (job) => ["merged", "stopped"].includes(job.stage);
 const readText = (path) => (existsSync(path) ? readFileSync(path, "utf8") : "");
 
 const jobs = () =>
@@ -90,6 +91,34 @@ const jobs = () =>
 function patchStatus(id, fields) {
   const status = { ...readJson(statusFile(id)), ...fields, updatedAt: now() };
   writeFileSync(statusFile(id), `${JSON.stringify(status, null, 2)}\n`);
+  // No hook sees this write, so the history is brought up to date here.
+  withDb(root, (db) => {
+    const before = db
+      .prepare("select stage, waiting, round from jobs where id = ?")
+      .get(id);
+    if (!before) return;
+    const to = {
+      stage: status.stage,
+      waiting: status.waiting ?? null,
+      round: status.round ?? 0,
+    };
+    db.prepare(
+      `update jobs set stage = ?, waiting = ?, merged_at = ?,
+         ended_at = case when ? then coalesce(ended_at, ?) end where id = ?`,
+    ).run(
+      to.stage,
+      to.waiting,
+      status.mergedAt ?? null,
+      isOver(status) ? 1 : 0,
+      now(),
+      id,
+    );
+    addEvent(db, id, { session_id: "runner" }, "state", {
+      from: { ...before },
+      to,
+      note: status.note ?? null,
+    });
+  });
 }
 
 // --- Claude ---
@@ -288,7 +317,7 @@ function settle(gh, run) {
   else if (job.stage === "pr")
     tell(
       [LABELS.progress],
-      `The pull request is ready: ${job.prUrl}\n\nMerge it on GitHub, or comment \`/rework <what to change>\` or \`/stop\`.`,
+      `The pull request is ready: ${job.prUrl}\n\nMerge it on GitHub and the job finishes by itself: this issue closes and the branch is removed. Or comment \`/rework <what to change>\` or \`/stop\`.`,
     );
   else if (job.stage === "stopped") tell([], `Job stopped: ${job.note}`);
   else if (job.stage !== "merged") {
@@ -352,6 +381,64 @@ function findReply(gh, job) {
   return reply && { ...reply, issue };
 }
 
+// --- a PR merged or closed on GitHub ---
+
+// A job that waits for a person, or one that a terminal session ended without telling the
+// issue. An older job of an issue that has a newer one says nothing about the issue.
+const mayBeOver = (job, open) =>
+  job.prUrl &&
+  (isOver(job)
+    ? open.includes(Number(job.task.id)) &&
+      !jobs().some((j) => j.task.id === job.task.id && !isOver(j))
+    : job.stage === "pr" || job.waiting);
+
+// GitHub first and the job's own state last: when a step fails, the next pass does it again.
+function finishJob(gh, job) {
+  const { state, mergedAt } = gh.pr(job.prUrl);
+  if (state === "OPEN") return;
+  const merged = state === "MERGED";
+  const n = Number(job.task.id);
+  try {
+    const issue = gh.issue(n);
+    // "Closes #n" only works for PRs into the default branch.
+    if (merged && issue.state === "OPEN") gh.close(n);
+    gh.setLabels(n, issue.labels, []);
+    if (!merged && !isOver(job))
+      gh.comment(
+        n,
+        `The pull request was closed without merging, so the job is stopped. Add the \`${LABELS.ready}\` label to start again.`,
+      );
+  } catch (error) {
+    if (!/not found|could not resolve/i.test(error.message)) throw error;
+  }
+  cleanUp(job);
+  if (!isOver(job))
+    patchStatus(job.id, {
+      stage: merged ? "merged" : "stopped",
+      waiting: null,
+      mergedAt: mergedAt ?? null,
+      note: merged ? "merged on GitHub" : "PR closed on GitHub",
+    });
+  say(`#${n}: ${merged ? "merged" : "closed"} on GitHub, job ${job.id} is finished`);
+}
+
+// Removes the job's branch and worktrees. A failing command is fine: it was already done.
+function cleanUp({ workspace, branch }) {
+  const git = (...args) =>
+    spawnSync("git", args, {
+      cwd: root,
+      timeout: 60_000,
+      env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+    });
+  const own = /^factory\/[\w.-]+$/.test(branch ?? "");
+  if (own) git("push", "origin", "--delete", branch);
+  if (workspace)
+    for (const path of [workspace, `${workspace}-base`])
+      git("worktree", "remove", "--force", path);
+  if (own) git("branch", "-D", branch);
+  git("worktree", "prune");
+}
+
 // --- one pass ---
 
 function ticketText(issue) {
@@ -373,7 +460,7 @@ function take(gh, label) {
     const issue = gh.issue(n);
     if (issue.labels.includes(LABELS.progress)) continue;
     const job = jobs().find(
-      (j) => Number(j.task.id) === n && !["merged", "stopped"].includes(j.stage),
+      (j) => Number(j.task.id) === n && !isOver(j),
     );
     if (job) {
       gh.setLabels(n, issue.labels, [LABELS.human]);
@@ -424,19 +511,8 @@ function pass() {
   };
   settleAll();
 
-  // "Closes #n" only works for PRs into the default branch.
   const open = gh.withLabel(LABELS.progress);
-  for (const job of jobs())
-    if (
-      job.prUrl &&
-      ["pr", "merged"].includes(job.stage) &&
-      open.includes(Number(job.task.id)) &&
-      gh.pr(job.prUrl).state === "MERGED"
-    ) {
-      gh.close(Number(job.task.id));
-      gh.setLabels(Number(job.task.id), [LABELS.progress], []);
-      say(`#${job.task.id}: closed, its PR is merged`);
-    }
+  for (const job of jobs()) if (mayBeOver(job, open)) finishJob(gh, job);
 
   for (const job of jobs()) {
     const reply = findReply(gh, job);

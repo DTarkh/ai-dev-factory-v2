@@ -21,7 +21,7 @@ const ISSUE = `query($owner:String!,$name:String!,$n:Int!){repository(owner:$own
     ... on RenamedTitleEvent{createdAt actor{login}}}}
   comments(last:100){nodes{body createdAt author{login}}}}}}`;
 const PR = `query($owner:String!,$name:String!,$n:Int!){repository(owner:$owner,name:$name){pullRequest(number:$n){
-  state comments(last:100){nodes{body createdAt author{login}}}}}}`;
+  state mergedAt comments(last:100){nodes{body createdAt author{login}}}}}}`;
 
 export function github(repo, cwd) {
   const [owner, name] = repo.split("/");
@@ -117,6 +117,7 @@ export function github(repo, cwd) {
       const { pullRequest } = query(PR, Number(/\/pull\/(\d+)/.exec(url)[1]));
       return {
         state: pullRequest.state,
+        mergedAt: pullRequest.mergedAt,
         comments: trusted(pullRequest.comments.nodes),
       };
     },

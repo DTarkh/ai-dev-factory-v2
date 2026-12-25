@@ -48,6 +48,7 @@ if (process.env.GH_STATE) {
             repository: {
               pullRequest: {
                 state: state.prs[n].state,
+                mergedAt: state.prs[n].mergedAt ?? null,
                 comments: nodes(state.prs[n].comments),
               },
             },

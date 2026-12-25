@@ -1,7 +1,8 @@
 # Unattended runs
 
 The container watches the issues of one repo. It starts a job for an issue labelled
-`ai-ready`, asks its questions on the issue, and opens a pull request. It never merges.
+`ai-ready`, asks its questions on the issue, and opens a pull request. It never merges: you do, on
+GitHub. It then finishes the job by itself: closes the issue and removes the branch.
 
 ## Start it
 
