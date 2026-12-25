@@ -146,6 +146,8 @@ test("the terminal and GitHub Issues are two separate ways", () => {
   assert.ok(job.includes("adds the line `Closes #<n>`"));
   assert.doesNotMatch(skill("setup"), /"sources"/);
   assert.match(skill("intent"), /A task lives in one place only/);
+  assert.match(skill("setup"), /while Claude Code is open/);
+  assert.match(skill("setup"), /data\/local\.json`: `\{"watchIssues": true\}/);
 });
 
 test("explore skill: user-invoked, writes one file, no commands", () => {

@@ -23,3 +23,8 @@ Code is limited to hooks (`hooks/`), the dashboard server (`dashboard/`), the ru
 unattended runs (`runner/`) and its container (`container/`). Node ≥ 22.13,
 ESM `.mjs`, no npm dependencies. `npm test` runs the tests (`node --test`); they never use
 the network or real GitHub.
+
+## Changes a user will notice
+
+Before building, write down every step of a new user, from install to the finished result.
+Build the shortest version of that list, and end with `README.md` describing it.

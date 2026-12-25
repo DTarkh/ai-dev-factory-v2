@@ -91,11 +91,11 @@ At most two AskUserQuestion rounds. The first option is recommended.
 | Does the repo run CI on pull requests? Ask only if no CI was found. | No CI: don't wait / It has CI                                                      | `ci.required`                                      |
 | Check UI changes in a real browser? Ask only if dev was found.      | No (recommended without agent-browser) / Yes (needs `agent-browser`)               | `review.browser`                                   |
 
-Then one more round, about GitHub Issues. Say first: "Tasks in this project start when you run /ai-factory:job. That always works. GitHub Issues are a second, separate way: you label an issue, and a container builds it without a terminal."
+Then one more round, about GitHub Issues. Say first: "Tasks in this project start when you run /ai-factory:job. That always works. GitHub Issues are a second, separate way: you label an issue `ai-ready`, and a job starts by itself. It asks its questions on the issue, opens a pull request and never merges."
 
 | Question | Options | Config |
 | -------- | ------- | ------ |
-| Should labelled GitHub issues start jobs by themselves? | No (recommended) / Yes: needs a container that keeps running; it asks on the issue and never merges | no `headless` key / `headless` |
+| Should labelled GitHub issues start jobs? | Yes, while Claude Code is open in this project on this computer (recommended): nothing else to start, it uses your logins and usage; only for issues you wrote or read yourself / Yes, from a container that is always on: isolated, needs Docker and two tokens / No | `headless` and `watchIssues: true` / `headless` and `watchIssues: false` / no `headless` key and `watchIssues: false` |
 | Only if yes: when should a spec wait for your approval on the issue? | Only high-risk jobs (recommended) / Always / Never | `headless.spec`: `high-risk`, `always`, `never` |
 | Only if yes: what are the limits? | 3 new jobs a day, $10 and 2 hours per run (recommended) / Change | `headless.jobsPerDay`, `headless.budgetUsd`, `headless.maxMinutes` |
 
@@ -162,7 +162,8 @@ Show each file's new content, or the change for existing files. Ask "Write these
 
    <!-- ai-factory:end -->
    ```
-6. `.ai-factory/backlog.md`, if missing: the content of `${CLAUDE_PLUGIN_ROOT}/templates/backlog.md`.
+6. `.ai-factory/data/local.json`: `{"watchIssues": true}` or `false`, from the question about GitHub issues. It is this computer's own answer and git ignores it: when `headless` is in the config but this file is missing, someone else chose `headless`, so ask the question again. Turning `watchIssues` off never removes `headless` from the shared config without asking: teammates may use it.
+7. `.ai-factory/backlog.md`, if missing: the content of `${CLAUDE_PLUGIN_ROOT}/templates/backlog.md`.
 
 ## 5. Verify
 
@@ -198,5 +199,6 @@ Report each item as ✓ or ✗ with a one-line detail.
    - commit `.ai-factory/config.json`, `.ai-factory/backlog.md`, `.claude/settings.json`, `.gitignore`, `CLAUDE.md`
    - open a new Claude Code session in this repo
    - tasks in this project: run `/ai-factory:job next`
-   - `headless` set, for issues: start the container as described in `${CLAUDE_PLUGIN_ROOT}/container/README.md`, then label an issue `ai-ready`. Nothing to run in the terminal
+   - `watchIssues` true: label an issue `ai-ready`. The watcher starts with each session in this repo, says so in one line, and ends when the last one closes
+   - container chosen: start it as described in `${CLAUDE_PLUGIN_ROOT}/container/README.md`, then label an issue `ai-ready`
    - `/ai-factory:job board` opens the dashboard

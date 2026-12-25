@@ -219,10 +219,21 @@ function withPr() {
       .prepare("insert into jobs (id, stage, waiting, started_at) values (?, 'pr', 'merge', ?)")
       .run("footer-1a2b", at(0)),
   );
+  const status = () => JSON.parse(p.job("footer-1a2b", "status.json"));
+  const row = () => readDb(p.root, (db) => db.prepare("select * from jobs").get());
   return {
     ...p,
-    status: () => JSON.parse(p.job("footer-1a2b", "status.json")),
-    row: () => readDb(p.root, (db) => db.prepare("select * from jobs").get()),
+    status,
+    row,
+    // Every way a job can end leaves all of these in agreement.
+    ended(stage, issueState) {
+      assert.deepEqual([status().stage, status().waiting], [stage, null]);
+      assert.deepEqual([row().stage, row().waiting], [stage, null]);
+      assert.ok(row().ended_at, "the history has an end");
+      const { state, labels } = p.state().issues[3];
+      assert.deepEqual([state, labels], [issueState, []]);
+      assert.deepEqual(this.left(), ["", "", false, false], "branches and worktrees");
+    },
     events: () =>
       readDb(p.root, (db) => db.prepare("select * from events where kind = 'state'").all()),
     left: () => [
@@ -248,16 +259,9 @@ test("merged on GitHub: the job, its history, branch and worktrees are finished"
   assert.equal(p.status().stage, "pr");
   p.change((s) => (s.down = false));
   p.once();
-  const { stage, waiting, note } = p.status();
-  assert.deepEqual([stage, waiting, note], ["merged", null, "merged on GitHub"]);
-  assert.equal(p.status().mergedAt, mergedAt);
-  assert.deepEqual([p.row().stage, p.row().merged_at], ["merged", mergedAt]);
-  assert.ok(p.row().ended_at);
-  assert.deepEqual(p.left(), ["", "", false, false]);
-  assert.deepEqual(
-    [p.state().issues[3].state, p.state().issues[3].labels],
-    ["CLOSED", []],
-  );
+  p.ended("merged", "CLOSED");
+  assert.equal(p.status().note, "merged on GitHub");
+  assert.deepEqual([p.status().mergedAt, p.row().merged_at], [mergedAt, mergedAt]);
   p.once();
   assert.equal(p.events().length, 1);
   assert.equal(p.prompts().length, 1, "Claude isn't started for it");
@@ -270,8 +274,7 @@ test("merged while the issue is already closed: the job still finishes", () => {
     Object.assign(s.issues[3], { state: "CLOSED", labels: [] });
   });
   p.once();
-  assert.equal(p.status().stage, "merged");
-  assert.deepEqual(p.left(), ["", "", false, false]);
+  p.ended("merged", "CLOSED");
 });
 
 test("closed without merging: the job stops and the issue says so, once", () => {
@@ -279,11 +282,20 @@ test("closed without merging: the job stops and the issue says so, once", () => 
   p.change((s) => (s.prs[7].state = "CLOSED"));
   p.once();
   p.once();
-  assert.deepEqual([p.status().stage, p.row().stage], ["stopped", "stopped"]);
-  assert.deepEqual(p.left(), ["", "", false, false]);
-  const { state, labels, comments } = p.state().issues[3];
-  assert.deepEqual([state, labels], ["OPEN", []]);
+  p.ended("stopped", "OPEN");
+  const { comments } = p.state().issues[3];
   assert.equal(comments.filter((c) => /closed without merging/.test(c.body)).length, 1);
+});
+
+test("/stop: the job ends completely, even when the run cleaned up nothing", () => {
+  const p = withPr();
+  p.reply(3, "/stop");
+  p.once({ status: { id: "footer-1a2b", stage: "stopped", note: "not needed" } });
+  assert.equal(p.prompts().at(-1), "/ai-factory:job headless reply footer-1a2b");
+  p.ended("stopped", "OPEN");
+  assert.match(p.says(3), /Job stopped: not needed/);
+  p.once();
+  assert.equal(p.events().length, 1);
 });
 
 test("a run at its budget limit: the job is kept, /resume goes on", () => {

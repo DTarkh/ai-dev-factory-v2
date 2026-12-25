@@ -42,7 +42,26 @@ There are two separate ways to start a job:
 | Task | a task in the project, or text you type | an issue |
 | Start | `/ai-factory:job next` or `/ai-factory:job <task>` | label the issue `ai-ready` |
 | Questions | in the session | in comments on the issue |
-| Needs | an open Claude Code session | a [container](container/README.md) that keeps running |
+| Needs | an open Claude Code session | an open Claude Code session, or a [container](container/README.md) |
+
+### Jobs from GitHub Issues
+
+1. In `/ai-factory:setup`, answer "Yes, while Claude Code is open" to the question about
+   GitHub issues. Commit and push the files it changes.
+2. Open Claude Code in the repo. It says "watching GitHub issues". You can use the session
+   for anything else.
+3. Label an issue `ai-ready`. Within a minute or so it becomes `ai-in-progress`.
+4. Answer its questions in comments on the issue, and merge the pull request on GitHub.
+   The issue then closes and the branch is removed.
+
+Watching stops when you close the last session in the repo. A run that is under way still
+finishes, and labels and replies are picked up the next time you open one. Your answer counts
+for your computer only, so teammates decide for themselves. It uses your Claude and GitHub
+logins, within the limits per day and per run you set. All labels and replies:
+[container/README.md](container/README.md#labels).
+
+To run without your computer, or for issues other people wrote, use the
+[container](container/README.md).
 
 Jobs start from the base branch on GitHub, not your local copy. Push your commits before
 starting a job, and run `git pull` after a merge. A job checks this and asks before it
@@ -158,10 +177,10 @@ gets a spec, a build and your checks, and only risky work gets every step.
 - **Gates.** Your checks must pass before review, and again when the base branch has moved. CI must be green,
   and the branch must contain the latest base branch, before a merge.
 - **CI fixes.** When CI fails on the PR, a fixer agent finds and fixes the cause.
-- **GitHub Issues, unattended.** Label an issue `ai-ready` and a container builds it. A run
+- **GitHub Issues, unattended.** Label an issue `ai-ready` and it gets built while Claude Code is open, or in a container. A run
   never waits: it asks on the issue and ends, and your reply starts the next one. It has
   limits per day and per run, and it never merges.
-  [How to start it](container/README.md).
+  [How to start it](#jobs-from-github-issues).
 - **Parallel jobs.** Each job has its own worktree, branch and ports.
 - **Guardrails.** Each agent writes only its own file, with the file tools or from Bash. Agents can't push, force-push,
   merge, or read `.env` files. Commits that delete or skip tests, add suppressions or
@@ -280,7 +299,7 @@ in the job's worktree. Only the finished PR goes to GitHub. Two layers protect y
    GitHub review.
 
 With tasks you write yourself, in your own repo, these two are enough. Issues other people
-wrote, and unattended runs, belong in the [container](container/README.md): it isolates the
+wrote, and runs on a server, belong in the [container](container/README.md): it isolates the
 whole session and limits which hosts it can reach.
 
 ## Roadmap

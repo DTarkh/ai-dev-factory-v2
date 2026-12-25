@@ -1,4 +1,5 @@
-// node run.mjs once | watch [minutes] [--on-host]. The working directory is the project root.
+// node run.mjs once | watch [minutes] [--on-host] [--while-open]. The working directory is the
+// project root. --while-open: ends when no Claude Code session is open in the project.
 // Looks for replies and labelled issues, and starts Claude only when there is work.
 // At most one Claude run at a time, and one per pass.
 import { spawnSync } from "node:child_process";
@@ -19,6 +20,13 @@ import { fileURLToPath } from "node:url";
 import { addEvent, clip, now, withDb } from "../hooks/audit-db.mjs";
 import { jobsDir, readJson } from "../hooks/lib.mjs";
 import { github, isOwn, LABELS } from "./github.mjs";
+import {
+  anySessionOpen,
+  isRunning,
+  processOf,
+  readWatcher,
+  writeWatcher,
+} from "./watcher.mjs";
 
 const PLUGIN = resolve(fileURLToPath(import.meta.url), "..", "..");
 const root = process.cwd();
@@ -28,7 +36,8 @@ const say = (text) => console.log(`${now()} ${text}`);
 
 const args = process.argv.slice(2);
 const onHost = args.includes("--on-host");
-const [action = "once", minutes = "5"] = args.filter((a) => a !== "--on-host");
+const whileOpen = args.includes("--while-open");
+const [action = "once", minutes = "5"] = args.filter((a) => !a.startsWith("--"));
 
 const DEFAULTS = {
   jobsPerDay: 3,
@@ -63,13 +72,20 @@ function lock() {
   mkdirSync(data, { recursive: true });
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      writeFileSync(lockFile, String(process.pid), { flag: "wx" });
+      writeFileSync(lockFile, JSON.stringify(processOf(process.pid)), { flag: "wx" });
       return true;
     } catch (error) {
       if (error.code !== "EEXIST") throw error;
-      const pid = Number(readFileSync(lockFile, "utf8"));
+      // Up to 0.7.1 the lock held only the process id.
+      const held = readJson(lockFile);
+      const pid = held?.pid ?? held;
       // A container restarts with the same process ids, so its own id is a stale lock.
-      if (pid && pid !== process.pid && isAlive(pid)) return false;
+      if (
+        pid &&
+        pid !== process.pid &&
+        (held.started ? isRunning(held) : isAlive(pid))
+      )
+        return false;
       rmSync(lockFile, { force: true });
     }
   }
@@ -91,7 +107,7 @@ const jobs = () =>
 function patchStatus(id, fields) {
   const status = { ...readJson(statusFile(id)), ...fields, updatedAt: now() };
   writeFileSync(statusFile(id), `${JSON.stringify(status, null, 2)}\n`);
-  // No hook sees this write, so the history is brought up to date here.
+  // No hook sees this write, so the history is brought up to date here, once per change.
   withDb(root, (db) => {
     const before = db
       .prepare("select stage, waiting, round from jobs where id = ?")
@@ -113,11 +129,12 @@ function patchStatus(id, fields) {
       now(),
       id,
     );
-    addEvent(db, id, { session_id: "runner" }, "state", {
-      from: { ...before },
-      to,
-      note: status.note ?? null,
-    });
+    if (Object.keys(to).some((key) => to[key] !== before[key]))
+      addEvent(db, id, { session_id: "runner" }, "state", {
+        from: { ...before },
+        to,
+        note: status.note ?? null,
+      });
   });
 }
 
@@ -319,7 +336,12 @@ function settle(gh, run) {
       [LABELS.progress],
       `The pull request is ready: ${job.prUrl}\n\nMerge it on GitHub and the job finishes by itself: this issue closes and the branch is removed. Or comment \`/rework <what to change>\` or \`/stop\`.`,
     );
-  else if (job.stage === "stopped") tell([], `Job stopped: ${job.note}`);
+  else if (job.stage === "stopped") {
+    // The run should have cleaned up. This makes sure, also when it was cut off.
+    cleanUp(job);
+    patchStatus(job.id, { waiting: null });
+    tell([], `Job stopped: ${job.note}`);
+  }
   else if (job.stage !== "merged") {
     if (job.waiting !== "run-stopped")
       patchStatus(job.id, { waiting: "run-stopped" });
@@ -585,16 +607,39 @@ if (action === "once") {
     process.exit(1);
   }
 } else if (action === "watch") {
+  const me = {
+    ...processOf(process.pid),
+    version: readJson(join(PLUGIN, ".claude-plugin", "plugin.json")).version,
+    problem: null,
+  };
+  const note = (problem) => {
+    if (whileOpen && problem !== me.problem && readWatcher(root)?.pid === me.pid)
+      writeWatcher(root, Object.assign(me, { problem }));
+  };
+  if (whileOpen) writeWatcher(root, me);
   for (;;) {
+    if (whileOpen) {
+      // The newest watcher is in charge.
+      if (readWatcher(root)?.pid !== me.pid) break;
+      if (!anySessionOpen(root)) {
+        // The last problem stays, for the message at the next start. A session that opened
+        // in this moment may have counted on this watcher, so look once more.
+        writeWatcher(root, { problem: me.problem });
+        if (!anySessionOpen(root) || readWatcher(root)?.pid) break;
+        writeWatcher(root, me);
+      }
+    }
     let worked = false;
     try {
       worked = lockedPass();
+      note(null);
     } catch (error) {
       say(`error: ${error.message}`);
+      note(clip(error.message, 300));
     }
     if (!worked) await sleep(Number(minutes) * 60_000);
   }
 } else {
-  console.error("usage: node run.mjs once | watch [minutes] [--on-host]");
+  console.error("usage: node run.mjs once | watch [minutes] [--on-host] [--while-open]");
   process.exit(1);
 }

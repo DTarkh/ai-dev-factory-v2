@@ -1,4 +1,7 @@
-# Unattended runs
+# Unattended runs in a container
+
+To try jobs from issues on your own computer you don't need this: say yes to it in
+`/ai-factory:setup` and keep Claude Code open in the repo.
 
 The container watches the issues of one repo. It starts a job for an issue labelled
 `ai-ready`, asks its questions on the issue, and opens a pull request. It never merges: you do, on
@@ -6,7 +9,7 @@ GitHub. It then finishes the job by itself: closes the issue and removes the bra
 
 ## Start it
 
-1. In the repo, run `/ai-factory:setup`, say yes to GitHub Issues, and push
+1. In the repo, run `/ai-factory:setup`, choose the container for GitHub issues, and push
    the files it wrote.
 2. In this folder, copy `factory.env.example` to `factory.env` and fill it in. For Claude,
    run `claude setup-token` and paste the token.
@@ -66,6 +69,8 @@ changes from the code.
 
 ## Without the container
 
-`node <plugin>/runner/run.mjs once --on-host`, run in the repo, does one pass on your
-machine. Hooks stop mistakes there, but nothing isolates the run. Use it only for issues you
-wrote yourself.
+With "while Claude Code is open" chosen in setup, a watcher starts with each session in the
+repo. Hooks stop mistakes there, but nothing isolates the run. Use it only for issues you
+wrote or read yourself. Its log is `.ai-factory/data/watcher.log`.
+
+Use one of the two for a repo, not both: they don't know about each other's jobs.

@@ -212,7 +212,7 @@ First, every run: step 11 (sync and clean up). Then:
    - `next`: in `<ROOT>/.ai-factory/backlog.md`, the first line starting `- [ ] `. Item = the rest of the line, without backticks. If `<ROOT>/.ai-factory/tasks/<item>.md` exists, the task is that file (source `local`, id = item). Otherwise the task is the item text (source `local`, id = its slug). No such line → print "No ready tasks. Add one with /ai-factory:intent." and stop.
    - A task id with `<ROOT>/.ai-factory/tasks/<id>.md` (with or without a `local:` prefix) → that file.
    - `github:<n>`, headless → source `github`, id = `<n>`, the text in `<ROOT>/.ai-factory/data/tickets/<n>.md`.
-   - `github:<n>`, `#<n>` or an issue URL, not headless → say: "Issues start by themselves: add the label ai-ready to the issue. That needs the running container, see container/README.md in the plugin. To build it here instead, give me the task as text." Stop.
+   - `github:<n>`, `#<n>` or an issue URL, not headless → say: "Issues start by themselves: add the label ai-ready to the issue. That works while Claude Code is open in this project, if you said yes to GitHub issues in /ai-factory:setup, or with the container. To build it here instead, give me the task as text." Stop.
    - Anything else → free text (source `text`).
 2. Job id: the task id or a title slug (kebab-case, at most 40 characters), plus `-` and 4 random lowercase hex characters.
 3. Glob `<ROOT>/.ai-factory/data/jobs/*/status.json`. A job with this `sessionId` whose stage isn't `merged`, `stopped` or `pr` → say "one job per session" and stop.
