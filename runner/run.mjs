@@ -333,7 +333,7 @@ function settle(gh, run) {
     );
   else if (job.stage === "pr")
     tell(
-      [LABELS.progress],
+      [LABELS.human],
       `The pull request is ready: ${job.prUrl}\n\nMerge it on GitHub and the job finishes by itself: this issue closes and the branch is removed. Or comment \`/rework <what to change>\` or \`/stop\`.`,
     );
   else if (job.stage === "stopped") {
@@ -407,12 +407,19 @@ function findReply(gh, job) {
 
 // A job that waits for a person, or one that a terminal session ended without telling the
 // issue. An older job of an issue that has a newer one says nothing about the issue.
-const mayBeOver = (job, open) =>
-  job.prUrl &&
-  (isOver(job)
-    ? open.includes(Number(job.task.id)) &&
-      !jobs().some((j) => j.task.id === job.task.id && !isOver(j))
-    : job.stage === "pr" || job.waiting);
+function mayBeOver(gh, job, labelled) {
+  if (!job.prUrl) return false;
+  if (!isOver(job)) return job.stage === "pr" || job.waiting;
+  const n = Number(job.task.id);
+  if (jobs().some((j) => j.task.id === job.task.id && !isOver(j))) return false;
+  if (labelled.progress.includes(n)) return true;
+  // `needs-human` can also be about something newer, such as a reopened issue. It is about
+  // this job's PR only while that is the last thing the factory said.
+  return (
+    labelled.human.includes(n) &&
+    !!gh.issue(n).comments.filter(isOwn).at(-1)?.body.includes(job.prUrl)
+  );
+}
 
 // GitHub first and the job's own state last: when a step fails, the next pass does it again.
 function finishJob(gh, job) {
@@ -533,8 +540,11 @@ function pass() {
   };
   settleAll();
 
-  const open = gh.withLabel(LABELS.progress);
-  for (const job of jobs()) if (mayBeOver(job, open)) finishJob(gh, job);
+  const labelled = {
+    progress: gh.withLabel(LABELS.progress),
+    human: gh.withLabel(LABELS.human),
+  };
+  for (const job of jobs()) if (mayBeOver(gh, job, labelled)) finishJob(gh, job);
 
   for (const job of jobs()) {
     const reply = findReply(gh, job);

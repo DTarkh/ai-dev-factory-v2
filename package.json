@@ -1,6 +1,6 @@
 {
   "name": "ai-factory",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "description": "Claude Code plugin: tasks in, reviewed pull requests out.",
   "type": "module",
   "private": true,

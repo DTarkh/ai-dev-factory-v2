@@ -160,7 +160,7 @@ test("an ai-ready issue: a job, its question on the issue, then the answer", () 
     p.job("footer-1a2b", "reply.md"),
     /^REPLY: answer\nAT: \S+\n\n@owner: The current one\.\n\n@owner: And centre it\.\n$/,
   );
-  assert.deepEqual(p.state().issues[3].labels, ["ai-in-progress"]);
+  assert.deepEqual(p.state().issues[3].labels, ["needs-human"]);
   assert.match(p.says(3), /pull request is ready: .*\/pull\/7/);
 });
 
@@ -275,6 +275,25 @@ test("merged while the issue is already closed: the job still finishes", () => {
   });
   p.once();
   p.ended("merged", "CLOSED");
+});
+
+test("merged from a terminal: the issue closes, but not after it was reopened", () => {
+  const p = withPr();
+  p.change((s) => (s.prs[7].state = "MERGED"));
+  const file = join(p.root, ".ai-factory/data/jobs/footer-1a2b/status.json");
+  writeFileSync(file, JSON.stringify({ ...p.status(), stage: "merged", waiting: null }));
+  p.once();
+  const { state, labels } = p.state().issues[3];
+  assert.deepEqual([state, labels], ["CLOSED", []]);
+
+  // Reopened, and the factory asked about something else since.
+  p.change((s) => Object.assign(s.issues[3], { state: "OPEN", labels: ["needs-human"] }));
+  p.reply(3, "<!-- ai-factory -->\nThe factory couldn't start a job.");
+  p.once();
+  assert.deepEqual(
+    [p.state().issues[3].state, p.state().issues[3].labels],
+    ["OPEN", ["needs-human"]],
+  );
 });
 
 test("closed without merging: the job stops and the issue says so, once", () => {

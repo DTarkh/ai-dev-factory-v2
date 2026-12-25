@@ -50,7 +50,8 @@ There are two separate ways to start a job:
    GitHub issues. Commit and push the files it changes.
 2. Open Claude Code in the repo. It says "watching GitHub issues". You can use the session
    for anything else.
-3. Label an issue `ai-ready`. Within a minute or so it becomes `ai-in-progress`.
+3. Label an issue `ai-ready`. Within a minute or so it becomes `ai-in-progress`, and
+   `needs-human` when it is your turn.
 4. Answer its questions in comments on the issue, and merge the pull request on GitHub.
    The issue then closes and the branch is removed.
 

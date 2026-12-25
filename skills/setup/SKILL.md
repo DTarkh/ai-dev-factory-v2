@@ -183,7 +183,7 @@ Report each item as ✓ or ✗ with a one-line detail.
    - `ai-explore`, "Check this issue against the code first", `1D76DB`
    - `ai-ready`, "Ready for the AI Factory: labelling starts a job", `0E8A16`
    - `ai-in-progress`, "The AI Factory is working on this issue", `FBCA04`
-   - `needs-human`, "The AI Factory asked something: reply on the issue", `D93F0B`
+   - `needs-human`, "Your turn: answer the AI Factory or merge its pull request", `D93F0B`
 9. Branch protection: `gh api repos/<REPO>/branches/<BASE>/protection`. Report ⚠ instead of ✗; it never blocks setup.
    - Succeeds → ✓ "<BASE> is protected on GitHub".
    - "Branch not protected" → ⚠ "Protect <BASE> on GitHub: require a pull request and passing status checks, and block force pushes. Then nothing reaches <BASE> without a PR and green CI, whatever runs on this machine: https://github.com/<REPO>/settings/branches". Don't require approving reviews unless the user merges on GitHub: `/ai-factory:job approve` isn't a GitHub review.

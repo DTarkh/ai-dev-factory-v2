@@ -28,8 +28,8 @@ your reply needs it: don't delete the volume.
 | ---------------- | ---------------------------------------------------------- |
 | `ai-explore`     | check the issue against the code first, and list questions |
 | `ai-ready`       | start a job                                                |
-| `ai-in-progress` | a job works on it, or its pull request waits for you       |
-| `needs-human`    | it asked something: reply on the issue                     |
+| `ai-in-progress` | a job works on it                                          |
+| `needs-human`    | your turn: answer its question, or merge its pull request  |
 
 ## Replies
 
