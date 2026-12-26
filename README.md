@@ -52,6 +52,8 @@ There are two separate ways to start a job:
    for anything else.
 3. Label an issue `ai-ready`. Within a minute or so it becomes `ai-in-progress`, and
    `needs-human` when it is your turn.
+   Not sure about an issue? Label it `ai-explore`: the factory checks it against the code and
+   posts what it found, without building anything.
 4. Answer its questions in comments on the issue, and merge the pull request on GitHub.
    The issue then closes and the branch is removed.
 

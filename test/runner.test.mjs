@@ -436,7 +436,7 @@ test("limits: jobs per day, and one runner at a time", () => {
   assert.ok(!existsSync(lock), "a dead runner's lock is taken over");
 });
 
-test("explore: ready or questions, posted by the runner", () => {
+test("explore: posts what it found, and never starts a job", () => {
   const p = setup({ 3: issue("ai-explore") });
   p.once({ files: { "explore/3.md": "EXPLORE: QUESTIONS\n\n1. Which year?" } });
   assert.deepEqual(p.prompts(), ["/ai-factory:explore 3"]);
@@ -454,5 +454,9 @@ test("explore: ready or questions, posted by the runner", () => {
   again({});
   assert.match(p.says(3), /didn't finish: it wrote no result/);
   again({ files: { "explore/3.md": "EXPLORE: READY\n\nReproduced." } });
-  assert.deepEqual(p.state().issues[3].labels, ["ai-ready"]);
+  assert.deepEqual(p.state().issues[3].labels, ["needs-human"]);
+  assert.match(p.says(3), /Reproduced\.[\s\S]*Add the `ai-ready` label to build it/);
+  const started = p.prompts().length;
+  p.once();
+  assert.equal(p.prompts().length, started);
 });

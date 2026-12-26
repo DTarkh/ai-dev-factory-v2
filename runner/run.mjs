@@ -288,10 +288,10 @@ function settle(gh, run) {
     if (run.result === "ok" && /^EXPLORE: (READY|QUESTIONS)$/.test(verdict)) {
       const ready = verdict.endsWith("READY");
       tell(
-        [ready ? LABELS.ready : LABELS.human],
+        [LABELS.human],
         `${findings.join("\n").trim()}\n\n${
           ready
-            ? `Ready to build: it now has the \`${LABELS.ready}\` label.`
+            ? `Nothing is left to decide. Add the \`${LABELS.ready}\` label to build it.`
             : `Answer in a comment, then add the \`${LABELS.explore}\` label again, or \`${LABELS.ready}\` to build it.`
         }`,
       );

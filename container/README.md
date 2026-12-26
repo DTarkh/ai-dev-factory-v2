@@ -26,7 +26,7 @@ your reply needs it: don't delete the volume.
 
 | Label            | Meaning                                                    |
 | ---------------- | ---------------------------------------------------------- |
-| `ai-explore`     | check the issue against the code first, and list questions |
+| `ai-explore`     | only check the issue against the code and post the findings |
 | `ai-ready`       | start a job                                                |
 | `ai-in-progress` | a job works on it                                          |
 | `needs-human`    | your turn: answer its question, or merge its pull request  |

@@ -180,7 +180,7 @@ Report each item as ✓ or ✗ with a one-line detail.
 6. `git -C <ROOT> worktree remove --force <WORKTREES>/_verify`
 7. `.ai-factory/backlog.md` reads.
 8. `headless` set: `gh label list --repo <REPO> --limit 200 --json name`. For each missing label, `gh label create <name> --repo <REPO> --description "<text>" --color <color>`. Ask once before creating them.
-   - `ai-explore`, "Check this issue against the code first", `1D76DB`
+   - `ai-explore`, "Check this issue against the code, without building it", `1D76DB`
    - `ai-ready`, "Ready for the AI Factory: labelling starts a job", `0E8A16`
    - `ai-in-progress`, "The AI Factory is working on this issue", `FBCA04`
    - `needs-human`, "Your turn: answer the AI Factory or merge its pull request", `D93F0B`
