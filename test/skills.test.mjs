@@ -150,6 +150,10 @@ test("the terminal and GitHub Issues are two separate ways", () => {
   assert.match(skill("setup"), /data\/local\.json`: `\{"watchIssues": true\}/);
 });
 
+test("job skill: agents learn an allowed way to run one test file", () => {
+  assert.match(skill("job"), /^- One test file: the test command from CHECKS with the path added/m);
+});
+
 test("explore skill: user-invoked, writes one file, no commands", () => {
   const text = skill("explore");
   assert.match(front(text), /^disable-model-invocation: true$/m);

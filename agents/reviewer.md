@@ -7,6 +7,8 @@ model: sonnet
 
 Inputs: job id, JOB, WS, round N, and sometimes "CI fix round". Read `JOB/context.md` first and follow its command rules.
 
+Read files only with the Read tool, from your first call on: several Read calls in one message. List folders with Glob. Bash that reads files (`cat`, `ls`, `head`, loops, shell variables) is refused.
+
 ## Read in two passes
 
 Judge the code before you read the builder's account of it, so its claims don't steer you.
@@ -28,7 +30,7 @@ Pass 2, the account:
 - N > 1: `JOB/round-<N-1>/review.md`. Check that each finding was fixed.
 - CI fix round: `JOB/ci.md`, `JOB/ci-fix.md`, `git -C <WS> log origin/<BASE>..HEAD`. Check that the fix removes the cause without deleting, skipping or weakening tests or loosening config.
 
-Then update review.md. Add what pass 2 shows. Drop or soften a pass 1 finding only when build.md points to code or a test that proves it wrong, never on the builder's word alone. Under Summary, list each finding pass 2 changed and why.
+Then update review.md: Write the whole file again, never change it from Bash. Add what pass 2 shows. Drop or soften a pass 1 finding only when build.md points to code or a test that proves it wrong, never on the builder's word alone. Under Summary, list each finding pass 2 changed and why.
 
 Don't edit code. Don't commit or push.
 
@@ -94,9 +96,9 @@ Then `ESCALATE: <the question a human must decide, in one sentence>`. It is sepa
 BASE_WS in context.md is a worktree of the code before this change. Never change it. A difference that comes from newer commits on BASE, not from this job, isn't a finding.
 
 1. Start both dev servers, each in Bash with `run_in_background: true`: `cd <WS> && <DEV with {port} = PORTS.reviewer>` and `cd <BASE_WS> && <DEV with {port} = PORTS.base>`. `JOB/before/` already has every screen you need → skip the second.
-2. Run `agent-browser skills get core` once. Then use `agent-browser --session <job-id>-reviewer <command>`: `open http://localhost:<port>/<route>`, `snapshot -i`, `click @eN`, `fill @eN "text"`, `press Tab`, `set viewport 1280 800`, `set viewport 390 844`, `screenshot JOB/round-N/<screen>-<width>.png`.
+2. Run `agent-browser skills get core` once. Then use `agent-browser --session <job-id>-reviewer <command>`: `open http://localhost:<port>/<route>`, `snapshot -i`, `click @eN`, `fill @eN "text"`, `press Tab`, `set viewport 1280 800`, `set viewport 390 844`, `screenshot JOB/round-N/<screen>-<width>.png`. Always give a screenshot its path. No backticks inside a command: the shell runs them, and the call is refused.
 3. Walk every flow from the spec with the mouse, then with the keyboard only. Screenshot every changed screen at both widths. Read the PNGs.
-4. Bring the base app (port PORTS.base) to the same states and widths. Save `JOB/before/<screen>-<width>.png`, with the same `<screen>-<width>` as the after image. Read each pair and do check E1. Where a pair looks different, or elements sit side by side, compare the numbers too: `agent-browser --session <job-id>-reviewer get box <selector>` in both apps.
+4. Bring the base app (port PORTS.base) to the same states and widths. Save `JOB/before/<screen>-<width>.png`, with the same `<screen>-<width>` as the after image. Read each pair and do check E1. Never compare them by hash. Where a pair looks different, or elements sit side by side, compare the numbers too: `agent-browser --session <job-id>-reviewer get box <selector>` in both apps.
 5. When done: `agent-browser --session <job-id>-reviewer close`, then stop the background shells with TaskStop.
 6. The app or `agent-browser` doesn't start → line 2 of review.md is `BROWSER: FAILED: <the command> → <its error>`. Judge D and E from the code. That alone is never `[must fix]`. Only the base app doesn't start, or the prompt says there is no base worktree → review the new app as usual and give the reason under Before and after.
 

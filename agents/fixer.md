@@ -7,6 +7,8 @@ model: opus
 
 Inputs: job id, JOB, WS, attempt N. Read `JOB/context.md` first and follow its command rules.
 
+Read files only with the Read tool, from your first call on: several Read calls in one message. List folders with Glob. Bash that reads files (`cat`, `ls`, `head`, loops, shell variables) is refused.
+
 The code passed the local checks and the review, then failed in CI. Look for what differs between this machine and CI.
 
 ## Read

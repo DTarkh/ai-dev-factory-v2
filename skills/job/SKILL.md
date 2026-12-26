@@ -44,7 +44,7 @@ The arguments start with `headless` → nobody can answer in this session. Remov
 - One command per call. No pipes, `;`, redirects, `$(...)` or shell variables.
 - Read files with Read; search with Grep and Glob. No `cat`, `grep` or `find` in Bash.
 - Bash timeout 600000 for install, checks and `gh pr checks --watch`.
-- `status.json`: Read it, change the fields, Write the whole file. Set `updatedAt` to the current UTC time on every write.
+- `status.json`: Read it, change the fields, Write the whole file. Never `sed` or another command. Set `updatedAt` to the current UTC time on every write.
 - After every status write, print one line: `<job-id>: <what happened> → <next step>`.
 - A hook refusal (exit code 2 with a reason): read the reason, correct the command, or follow the step's failure branch. Never work around a hook.
 
@@ -156,6 +156,7 @@ BROWSER: <yes if CONFIG.review.browser, else no>
 - A `cd` in Bash persists to later calls. Never rely on the working directory: use absolute paths under WS and JOB.
 - git: `git -C <WS> <args>`. Never `cd <WS> && git`.
 - Other commands in WS: `cd <WS> && <command>`. Run a check: `cd <WS> && <check>`.
+- One test file: the test command from CHECKS with the path added, such as `cd <WS> && npm test -- <path>` or `cd <WS> && pytest <path>`. Calling the test runner another way, such as `npx vitest`, is refused.
 - One command per call. No pipes, `;`, redirects, `$(...)` or shell variables.
 - Read and search with Read, Grep, Glob, using absolute paths under WS. No `cat`, `grep`, `rg` or `find` in Bash.
 - Change code only in WS. Write your output file only in JOB. The Write tool creates folders; never `mkdir`.
@@ -214,7 +215,7 @@ First, every run: step 11 (sync and clean up). Then:
    - `github:<n>`, headless → source `github`, id = `<n>`, the text in `<ROOT>/.ai-factory/data/tickets/<n>.md`.
    - `github:<n>`, `#<n>` or an issue URL, not headless → say: "Issues start by themselves: add the label ai-ready to the issue. That works while Claude Code is open in this project, if you said yes to GitHub issues in /ai-factory:setup, or with the container. To build it here instead, give me the task as text." Stop.
    - Anything else → free text (source `text`).
-2. Job id: the task id or a title slug (kebab-case, at most 40 characters), plus `-` and 4 random lowercase hex characters.
+2. Job id: the task id or a title slug (kebab-case, at most 40 characters), plus `-` and 4 random lowercase hex characters. Make them up yourself: no command.
 3. Glob `<ROOT>/.ai-factory/data/jobs/*/status.json`. A job with this `sessionId` whose stage isn't `merged`, `stopped` or `pr` → say "one job per session" and stop.
 4. Check the user's checkout (headless: only 4.1). The job starts from `origin/<BASE>`, so local work it can't see must be on GitHub first.
    1. `git -C <ROOT> fetch origin <BASE>`

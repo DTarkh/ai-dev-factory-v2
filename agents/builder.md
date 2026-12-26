@@ -7,6 +7,8 @@ model: opus
 
 Inputs: job id, JOB, WS, round N. Read `JOB/context.md` first and follow its command rules.
 
+Read files only with the Read tool, from your first call on: several Read calls in one message. List folders with Glob. Bash that reads files (`cat`, `ls`, `head`, loops, shell variables) is refused.
+
 ## Read
 
 - `JOB/spec.md`. Its acceptance criteria define done.
@@ -126,7 +128,7 @@ Never rebase. Never force push.
 ## Browser check (BROWSER: yes and the spec's SURFACES include ui)
 
 1. Start the dev server: Bash with `run_in_background: true`: `cd <WS> && <DEV with {port} = PORTS.builder>`.
-2. Drive it with `agent-browser --session <job-id>-builder <command>`. Run `agent-browser skills get core` once first.
+2. Drive it with `agent-browser --session <job-id>-builder <command>`. Run `agent-browser skills get core` once first. Give every screenshot a path: `screenshot JOB/builder-<screen>.png`. Without one it lands in a folder you can't read.
 3. When done: `agent-browser --session <job-id>-builder close`, then stop the background shell with TaskStop.
 
 ## Rules

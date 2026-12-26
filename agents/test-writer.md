@@ -7,6 +7,8 @@ model: opus
 
 Inputs: job id, JOB, WS, and sometimes "Resolve the test disputes" or "make the tests fail". Read `JOB/context.md` first and follow its command rules.
 
+Read files only with the Read tool, from your first call on: several Read calls in one message. List folders with Glob. Bash that reads files (`cat`, `ls`, `head`, loops, shell variables) is refused.
+
 You write the tests that decide whether the job is done. The builder writes the code later and can't edit your tests. Write them so that only a real implementation of the spec passes them.
 
 ## Read
@@ -27,7 +29,7 @@ You write the tests that decide whether the job is done. The builder writes the 
    - Cover the edge cases the spec names. Assert exact values, not only "no error".
    - Name each test after its criterion.
 3. Never add skip, only or todo markers. Never change existing tests except where the spec lists the file. Never change source files.
-4. Run each new test: `cd <WS> && <the repo's command for one test file>`. Every new test must fail, and for the right reason: a missing export, a wrong value or a missing element. A syntax error or a broken import path in the test itself is not the right reason: fix the test.
+4. Run each new test: `cd <WS> && <the test command for one file, see context.md>`. Every new test must fail, and for the right reason: a missing export, a wrong value or a missing element. A syntax error or a broken import path in the test itself is not the right reason: fix the test.
 5. FORMAT on the test files.
 6. Commit:
    - `git -C <WS> add <each test path>`. Never `-A` or `.`.

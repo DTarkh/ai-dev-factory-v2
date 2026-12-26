@@ -46,6 +46,13 @@ test("agents: context.md first, no old paths, no diagrams", () => {
   }
 });
 
+// The rule must be here and not only in context.md: agents read that file with their first
+// call, and that call used to be a refused `cat` of everything.
+test("agents with Bash are told not to read files with it", () => {
+  for (const name of AGENTS.filter((a) => /^tools: .*\bBash\b/m.test(read(a))))
+    assert.match(read(name), /Read files only with the Read tool, from your first call on/, name);
+});
+
 test("builder runs formatters and linters before handing over", () => {
   assert.match(read("builder"), /FORMAT/);
 });
