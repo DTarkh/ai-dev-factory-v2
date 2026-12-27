@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import {
   activeJob,
@@ -22,6 +23,35 @@ const job = activeJob(input);
 const command = input.tool_input?.command ?? "";
 const GH_WRITE =
   /\bgh\s+(?:issue\s+(?!view\b|list\b|status\b)[\w-]+|label\s+(?!list\b)[\w-]+|api\b)/;
+
+// The bookkeeping helper is the orchestrator's: agents may not touch the job's state. Exactly
+// this script with plain words needs no permission rule, which couldn't name the plugin's
+// folder: it changes with every version.
+const HELPER = join(
+  dirname(fileURLToPath(import.meta.url)),
+  "..",
+  "runner",
+  "job.mjs",
+);
+if (/\bjob\.mjs\b/.test(command)) {
+  if (job && agentName(input))
+    block(`${agentName(input)} can't run job.mjs; the orchestrator keeps the job's state`);
+  const [, quoted, plain, args] =
+    /^node +(?:"([^"$`\\\n]+)"|([\w@%+=:,./-]+))((?: +(?:'[^'\n]*'|"[^"$`\\\n]*"|[\w@%+=:,./-])+)*) *$/.exec(
+      command,
+    ) ?? [];
+  if (args !== undefined && realPath(quoted ?? plain) === realPath(HELPER)) {
+    console.log(
+      JSON.stringify({
+        hookSpecificOutput: {
+          hookEventName: "PreToolUse",
+          permissionDecision: "allow",
+        },
+      }),
+    );
+    allow();
+  }
+}
 
 // Nobody watches a headless run, so these hold before its job exists too.
 if (isHeadless()) {

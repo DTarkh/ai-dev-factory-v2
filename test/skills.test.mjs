@@ -7,6 +7,7 @@ import { HUMAN_ONLY, PLUGIN } from "./helpers.mjs";
 
 const skill = (name) =>
   readFileSync(join(PLUGIN, "skills", name, "SKILL.md"), "utf8");
+const helper = readFileSync(join(PLUGIN, "runner", "job.mjs"), "utf8");
 const front = (text) => /^---\n([\s\S]*?)\n---\n/.exec(text)?.[1] ?? "";
 
 test("intent skill: invocable by the model, three modes, task format", () => {
@@ -50,7 +51,8 @@ test("job skill: user-invoked, uses the agents and intent refine, no diagrams", 
     "PORTS:",
     "BROWSER:",
   ])
-    assert.ok(text.includes(field), field);
+    assert.ok(helper.includes(field), field);
+  assert.match(text, /HELPER create <ROOT> <job-id> <session id>/);
   assert.match(text, /rev-list --count origin\/<BASE>\.\.<BASE>/);
   assert.match(text, /gh pr view <prUrl> --json state,mergedAt/);
   assert.match(front(text), /stop <job-id> \| clean/);
@@ -92,7 +94,9 @@ test("job skill: risk decides the steps", () => {
 test("job skill: records the gate before the checks, updates an open PR's text", () => {
   const text = skill("job");
   const gate = text.split("### 5. Gate")[1].split("### 6. Review")[0];
-  assert.match(gate, /^1\. Before any check, in a call of its own: stage `gate`/m);
+  // That the state comes first in the history is tested in job.test.mjs.
+  assert.match(gate, /^1\. `HELPER gate <JOB> <N> '<R>'`, in a message of its own\./m);
+  assert.doesNotMatch(gate, /<check>/);
   const ship = text.split("### 8. Ship")[1].split("### 9. Rework")[0];
   assert.match(ship, /gh pr edit <prUrl> --title .* --body-file JOB\/pr-body\.md/);
   assert.ok(ship.indexOf("gh pr edit") < ship.indexOf("6. Post the reviews"));
@@ -143,7 +147,7 @@ test("the terminal and GitHub Issues are two separate ways", () => {
   assert.doesNotMatch(job, /gh issue|CONFIG\.sources|ai-in-progress/);
   assert.match(job, /`next`: in `<ROOT>\/\.ai-factory\/backlog\.md`/);
   assert.match(job, /not headless → say: "Issues start by themselves/);
-  assert.ok(job.includes("adds the line `Closes #<n>`"));
+  assert.ok(helper.includes("Closes #${taskId}"));
   assert.doesNotMatch(skill("setup"), /"sources"/);
   assert.match(skill("intent"), /A task lives in one place only/);
   assert.match(skill("setup"), /while Claude Code is open/);
@@ -151,7 +155,8 @@ test("the terminal and GitHub Issues are two separate ways", () => {
 });
 
 test("job skill: agents learn an allowed way to run one test file", () => {
-  assert.match(skill("job"), /^- One test file: the test command from CHECKS with the path added/m);
+  const rules = readFileSync(join(PLUGIN, "templates", "command-rules.md"), "utf8");
+  assert.match(rules, /^- One test file: the test command from CHECKS with the path added/m);
 });
 
 test("explore skill: user-invoked, writes one file, no commands", () => {
@@ -161,4 +166,15 @@ test("explore skill: user-invoked, writes one file, no commands", () => {
     assert.ok(text.includes(line), line);
   assert.doesNotMatch(text, /\bgh |\bgit /);
   for (const pattern of HUMAN_ONLY) assert.doesNotMatch(text, pattern);
+});
+
+test("job skill: status.json changes only through the helper, with fields it knows", () => {
+  const text = skill("job");
+  assert.match(text, /change it only with `HELPER set <JOB>/);
+  const listed = /Fields you set: (.*?)\. `HELPER gate`/.exec(text)[1].match(/`[^`]+`/g);
+  const known = /const FIELDS = \{([\s\S]*?)\n\};/.exec(helper)[1].match(/^ {2}\w+(?=:)/gm);
+  assert.deepEqual(
+    listed.map((f) => f.slice(1, -1)).filter((f) => !f.includes(".") && f !== "reviews"),
+    known.map((f) => f.trim()).filter((f) => f !== "reviews"),
+  );
 });

@@ -62,7 +62,7 @@ function findJob(root, input) {
 }
 
 function promptsHash() {
-  const files = ["agents", "skills"].flatMap((folder) =>
+  const files = ["agents", "skills", "templates"].flatMap((folder) =>
     readdirSync(join(PLUGIN, folder), { recursive: true })
       .filter((file) => file.endsWith(".md"))
       .map((file) => join(folder, file)),

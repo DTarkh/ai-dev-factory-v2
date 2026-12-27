@@ -83,3 +83,7 @@ test("agents that start a dev server can stop it", () => {
   for (const name of ["builder", "reviewer"])
     assert.match(read(name), /^tools: .*\bTaskStop\b/m, name);
 });
+
+test("reviewer: error states from the criteria are checked in the browser", () => {
+  assert.match(read("reviewer"), /every state an acceptance criterion names, such as an error/);
+});

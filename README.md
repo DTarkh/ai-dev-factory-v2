@@ -240,7 +240,9 @@ push, or merge.
 | reviewer    | Sonnet; Opus for high risk     | medium and high risk, and every UI change: `round-N/review.md`, with what you must decide |
 | fixer       | Opus                           | a CI fix, `ci-fix.md`                                        |
 
-The orchestrator runs the workflow itself: worktrees, checks, git, PR, CI and merge.
+The orchestrator runs the workflow itself: worktrees, checks, git, PR, CI and merge. A small
+script does its bookkeeping: it keeps the job's status, runs your checks and copies reviews to
+the PR. Only the orchestrator may run it.
 Hooks stop it, and every agent, from anything unsafe. Each handoff is a markdown file in
 the job folder.
 
