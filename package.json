@@ -8,7 +8,9 @@
     "node": ">=22.13"
   },
   "scripts": {
-    "test": "node --test \"test/**/*.test.mjs\""
+    "test": "node --test \"test/**/*.test.mjs\"",
+    "evals": "node evals/page.mjs --open",
+    "evals:judge": "node evals/judge.mjs"
   },
   "license": "MIT"
 }
