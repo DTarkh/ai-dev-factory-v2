@@ -20,9 +20,10 @@ no explanations for humans. Human-facing docs go in `README.md`.
 ## Code
 
 Code is limited to hooks (`hooks/`), the dashboard server (`dashboard/`), the runner of
-unattended runs (`runner/`), its container (`container/`) and the orchestrator's bookkeeping
-(`runner/job.mjs`). The bookkeeping script decides nothing and changes nothing in git or on
-GitHub. Node ≥ 22.13,
+unattended runs (`runner/`), its container (`container/`), the orchestrator's bookkeeping
+(`runner/job.mjs`) and the evals (`evals/`). The bookkeeping script decides nothing and changes
+nothing in git or on GitHub. The evals are for maintainers: they only read finished jobs, and
+no skill or hook uses them. Node ≥ 22.13,
 ESM `.mjs`, no npm dependencies. `npm test` runs the tests (`node --test`); they never use
 the network or real GitHub.
 
