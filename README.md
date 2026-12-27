@@ -136,6 +136,10 @@ the defaults, so you only answer what's new.
 
 One job runs per Claude Code session. Open more sessions to run jobs in parallel.
 
+Run `/clear` before you start a job in a session you already used, for example after
+`/ai-factory:intent`. The job re-reads the whole conversation on every step, so a long one
+makes it cost more. Your tasks are saved in files, so nothing is lost.
+
 ## Why a factory, not one agent
 
 Giving a task to one agent is fast, but it puts every role in one place. The same agent

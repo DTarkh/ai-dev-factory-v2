@@ -12,6 +12,7 @@ const front = (text) => /^---\n([\s\S]*?)\n---\n/.exec(text)?.[1] ?? "";
 
 test("intent skill: invocable by the model, three modes, task format", () => {
   const text = skill("intent");
+  assert.match(text, /Next step: `\/clear`, then `\/ai-factory:job/);
   assert.match(front(text), /^name: intent$/m);
   assert.doesNotMatch(front(text), /disable-model-invocation/);
   for (const mode of ["next", "refine <job-id>"])

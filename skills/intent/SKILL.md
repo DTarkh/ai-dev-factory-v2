@@ -24,7 +24,7 @@ Paths: `.ai-factory/` is in the project root, never in a job worktree. Give file
 3. AskUserQuestion with multiSelect: which to take, in what order, what to drop.
 4. Draft each chosen task, one at a time.
 5. `headless` is in `config.json` → place the tasks, see Placing.
-6. End: list the task files written and the backlog order. Next step: `/ai-factory:job <NNN>-<slug>` or `/ai-factory:job next`.
+6. End: list the task files written and the backlog order. Next step: `/clear`, then `/ai-factory:job <NNN>-<slug>` or `/ai-factory:job next`. Say why: the tasks are saved in files, and a job that starts in this conversation re-reads all of it on every step, which costs more.
 
 ## Mode: <feature idea>
 
