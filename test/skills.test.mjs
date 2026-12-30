@@ -128,7 +128,7 @@ test("setup skill: asks about coding standards, and leaves missing tools to a jo
   const text = skill("setup");
   const ask = text.split("## 3. Ask")[1].split("## 4. Write")[0];
   for (const part of [
-    "Which architecture should new code follow?",
+    "Which architecture should the code follow?",
     "What should make mistakes harder?",
     "No standards",
     "`new`, `all`, `guide`",
@@ -140,6 +140,9 @@ test("setup skill: asks about coding standards, and leaves missing tools to a jo
   // The task check of a job passes a task file only with this heading.
   assert.match(write, /^## Acceptance criteria$/m);
   assert.match(write, /at the top of the backlog/);
+  // The answer decides about old code, so the template must not.
+  assert.doesNotMatch(/```markdown\n# Coding standards[\s\S]*?```/.exec(write)[0], /[Oo]ld code/);
+  assert.match(write, /^- No suppression comments/m);
   // Only a skill's own text gets the plugin's path filled in.
   assert.doesNotMatch(write, /\$\{/);
   for (const pattern of HUMAN_ONLY) assert.doesNotMatch(write, pattern);

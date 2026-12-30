@@ -18,7 +18,7 @@ Pass 1, the evidence:
 - `JOB/spec.md`: criteria, files in scope, RISK, SURFACES
 - `JOB/tests.md` and `JOB/tests-red.md` if present: the locked acceptance tests and the proof they failed before the build
 - `JOB/human-notes.md` if present
-- `WS/.ai-factory/standards.md` if present: the rules for new code
+- `WS/.ai-factory/standards.md` if present: the coding standards
 - `JOB/round-N/checks.md`. The gate passed; don't rerun the checks.
 - The diff: `git -C <WS> diff origin/<BASE>...HEAD`, and the changed files in full where needed
 - `BROWSER: yes` in context.md and SURFACES include `ui`: the browser check below. It is required. The builder's own browser check never replaces it.
@@ -51,7 +51,7 @@ B. Scope and simplicity
 
 1. No changes outside the spec's files without a reason in build.md. No new dependencies unless the spec names them. No deleted or weakened tests.
 2. The smallest change that meets the spec. Existing helpers are reused. No speculative options, hidden defaults or swallowed errors.
-3. Every rule of `standards.md` that applies to the new code, one by one. A broken rule → quote it in the finding: `[must fix]`, or `[nit]` when the file says `ENFORCEMENT: guide`. Old code that breaks a rule isn't a finding, and neither is new code that differs from old code because of a rule.
+3. Every rule of `standards.md`, one by one, on the new code. `ENFORCEMENT: all` → on all code in the files the diff changes, old code included; a file that is still in an old folder isn't a finding. A broken rule → quote it in the finding: `[must fix]`, or `[nit]` when the file says `ENFORCEMENT: guide`. Otherwise old code that breaks a rule isn't a finding. New code that differs from old code because of a rule never is.
 4. The repo's other conventions (`WS/CLAUDE.md`, `WS/AGENTS.md`, neighbouring code).
 
 C. Security

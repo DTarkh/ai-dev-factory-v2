@@ -56,6 +56,8 @@ test("agents with Bash are told not to read files with it", () => {
 test("every agent reads the repo's coding standards; the reviewer enforces them", () => {
   for (const name of AGENTS)
     assert.match(read(name), /^- `WS\/\.ai-factory\/standards\.md` if present/m, name);
+  for (const name of ["spec-writer", "builder", "reviewer"])
+    assert.match(read(name), /`(ENFORCEMENT: )?all` → /, name);
   assert.match(read("reviewer"), /`\[nit\]` when the file says `ENFORCEMENT: guide`/);
 });
 

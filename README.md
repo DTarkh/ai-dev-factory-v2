@@ -80,7 +80,7 @@ Setup adds only configuration and job data:
 | Path                                           | Committed | Contents                                       |
 | ---------------------------------------------- | --------- | ---------------------------------------------- |
 | `.ai-factory/config.json`                      | yes       | checks, base branch, delivery and review rules |
-| `.ai-factory/standards.md`                     | yes       | the rules new code follows, if you choose any  |
+| `.ai-factory/standards.md`                     | yes       | the rules your code follows, if you choose any |
 | `.ai-factory/backlog.md`, `.ai-factory/tasks/` | yes       | the task queue and shaped tasks                |
 | `.ai-factory/data/`                            | no        | each job's state, every agent's output, the audit log |
 | `.claude/settings.json`                        | yes       | shared permission rules for the factory        |
@@ -96,7 +96,7 @@ GitHub) or stopped. `/ai-factory:job clean` removes any that are left over. Job 
 
 ## Coding standards
 
-Setup looks at how your code is written and asks three things: which architecture new code
+Setup looks at how your code is written and asks three things: which architecture the code
 follows, what should make mistakes harder, and how strictly the rules hold. You can skip it.
 
 1. Your answers become `.ai-factory/standards.md`, a short file you can edit. The agents
@@ -115,8 +115,14 @@ What setup suggests depends on your stack. For a React and TypeScript app:
 | Tangled imports | Feature-Sliced Design, checked by Steiger |
 | Errors nobody handles | Effect, if your team wants that style |
 
-Only new code has to follow the rules. By default, violations you already have don't block
-jobs. Low-risk jobs get no reviewer, so there only the tools check the rules.
+How strictly the rules hold:
+
+- **Block new violations only** (default): old code stays as it is and doesn't block jobs.
+- **Block all**: the rules hold for the whole codebase. The first tasks fix the old code, and
+  later jobs bring every file they change in line.
+- **Guide only**: the reviewer points out what breaks a rule, but nothing is blocked.
+
+Low-risk jobs get no reviewer, so there only the tools check the rules.
 
 ## Joining a repo that already uses it
 
@@ -207,7 +213,7 @@ gets a spec, a build and your checks, and only risky work gets every step.
   accessibility, and visual design. If you turn the browser on, it compares each changed
   screen with the one before the change. It sends you what only a person should decide,
   such as auth changes, new dependencies and data migrations.
-- **Your coding standards.** New code follows the architecture and rules you choose in setup.
+- **Your coding standards.** Code follows the architecture and rules you choose in setup.
   Tools check what they can, and the reviewer checks the rest. [How it works](#coding-standards).
 - **Gates.** Your checks must pass before review, and again when the base branch has moved. CI must be green,
   and the branch must contain the latest base branch, before a merge.

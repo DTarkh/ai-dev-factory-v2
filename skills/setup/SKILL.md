@@ -93,13 +93,13 @@ At most two AskUserQuestion rounds. The first option is recommended.
 | Does the repo run CI on pull requests? Ask only if no CI was found. | No CI: don't wait / It has CI                                                      | `ci.required`                                      |
 | Check UI changes in a real browser? Ask only if dev was found.      | No (recommended without agent-browser) / Yes (needs `agent-browser`)               | `review.browser`                                   |
 
-Then one round about coding standards. Say first, in two or three lines, what STYLE found, and: "Only new code follows what you choose. Old code stays as it is." Leave out what the repo already has. An existing `.ai-factory/standards.md` holds the current answers: the first option of each question keeps them.
+Then one round about coding standards. Say first, in two or three lines, what STYLE found. Leave out what the repo already has. An existing `.ai-factory/standards.md` holds the current answers: the first option of each question keeps them.
 
 | Question | Options | Goes to |
 | -------- | ------- | ------- |
-| Which architecture should new code follow? | Keep the current one: <it in a few words> (recommended) / <one that suits the stack> / No standards: agents copy the code around them, as now | `standards.md`, Architecture |
+| Which architecture should the code follow? | Keep the current one: <it in a few words> (recommended) / <one that suits the stack> / No standards: agents copy the code around them, as now | `standards.md`, Architecture |
 | What should make mistakes harder? (multiSelect) | Strict types and linting (recommended) / Validate all outside data (recommended) / <one library or pattern that suits the stack> / None of these | `standards.md`, Rules |
-| How strictly should the rules hold? | Block new violations only (recommended) / Block all: the first jobs also fix the old ones / Guide only: nothing is blocked | `ENFORCEMENT`: `new`, `all`, `guide` |
+| How strictly should the rules hold? | Block new violations only (recommended): old code stays as it is / Block all: the rules hold for the whole codebase, and the first jobs fix the old code / Guide only: nothing is blocked | `ENFORCEMENT`: `new`, `all`, `guide` |
 
 - Architecture that suits the stack: a frontend app → Feature-Sliced Design. A backend, CLI or library in any language → layers with one-way imports, or modules by feature, whichever is closer to the code.
 - Library or pattern that suits the stack: TypeScript → Effect; say in its description that it changes how all new code is written and the team has to know it. Python → Pydantic models instead of dicts. Go, Rust and others → the usual way to make errors explicit in that language. None suits → leave the option out.
@@ -160,7 +160,7 @@ Show each file's new content, or the change for existing files. Ask "Write these
      - `Bash(<cmd>*)` for the install command, each check and each format command
      - `Bash(<dev command up to {port}>*)` if dev is set
      - `Bash(agent-browser *)` if browser review is on
-     - each standards task (item 8): `Bash(<its install command>*)` and `Bash(<its tool's command>*)`
+     - each standards task (item 8): `Bash(<its full install command, with every package>)`, exactly as the task has it and without a wildcard, and `Bash(<its tool's command>*)`. One rule per task: a shared one such as `npm install --save-dev *` would allow any package
      - `Edit(./.ai-factory/**)` (`Edit` rules cover every file tool; `Write(...)` rules are ignored)
    - `permissions.deny`: `Bash(rm -rf*)`, `Bash(git push --force*)`, `Bash(git push -f*)`, `Read(**/.env)`, `Read(**/.env.*)`
 3. `.claude/settings.local.json`: keep existing entries.

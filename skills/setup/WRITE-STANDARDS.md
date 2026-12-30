@@ -11,7 +11,7 @@ At most 40 lines:
 
 ENFORCEMENT: new
 
-For new code. Old code keeps its style until a task changes it.
+<SCOPE>
 
 ## Architecture
 
@@ -23,6 +23,9 @@ For new code. Old code keeps its style until a task changes it.
 - <one rule>. Example: `<path>`
 ```
 
+- SCOPE, by the answer:
+  - `new` and `guide`: "For new code. Old code keeps its style until a task changes it."
+  - `all`: "For all code. Every file a job changes follows all the rules afterwards."
 - Every line is a choice of the user, or something the code already does, with a real path as the example. A reviewer can answer it with yes or no.
 - Leave out what a formatter, the type checker or a linter reports, and what `CLAUDE.md` or `AGENTS.md` already says. A choice contradicts one of them → ask which holds, and correct the other.
 - A library the repo doesn't use yet → one line on where new code meets old code.
@@ -45,7 +48,7 @@ For new code. Old code keeps its style until a task changes it.
 | Import direction, Go | golangci-lint with depguard | as for linting |
 | Effect | the Effect rules for Oxlint in `@effect/tsgo` | looser settings for the old folders |
 
-- No tool can check a rule → no task: the reviewer checks it.
+- No tool can check a rule → no task: the reviewer checks it. With `all`, old code that breaks such a rule today → one task that fixes it.
 - Look up the packages, commands and options in the tool's current docs, with a docs tool or WebSearch: they change. You can't → write "check the docs first" next to it in the task.
 - A fixed old violation must not fail the check because its baseline entry is now unused. Look up the option for that too.
 
@@ -56,13 +59,13 @@ Write `.ai-factory/tasks/<NNN>-<slug>.md` for each, with NNN = the highest numbe
 
 ## Objective
 
-New code that breaks <rule> in `.ai-factory/standards.md` fails the checks.
+Code that breaks <rule> in `.ai-factory/standards.md` fails the checks.
 
 ## Requirements
 
 1. Add <package> with `<install command>`.
 2. Configure it for <the rules>.
-3. `new`: put the violations that exist today in <the baseline, or ignored folders>. `all`: fix them without changing behaviour.
+3. `new`: put the violations that exist today in <the baseline, or ignored folders>. `all`: fix them without changing behaviour; for an architecture rule, move the files.
 4. Run it from <the existing lint command in commands.checks>, so the factory and CI both run it. No such command: add `<check>` to `commands.checks` in `.ai-factory/config.json` and to the CI workflow.
 
 ## Acceptance criteria
@@ -72,6 +75,7 @@ New code that breaks <rule> in `.ai-factory/standards.md` fails the checks.
 
 ## Restrictions
 
-- `new`: change no source file, except to fix errors the requirements name. Never move old code.
+- `new`: change no source file, except to fix errors the requirements name, and move none. `all`: no change in behaviour.
+- No suppression comments, such as `eslint-disable`: the factory's hooks refuse them. A rule that can't hold in one file → an exception for that file in the tool's config, with the reason.
 - The spec lists every file this touches under Files to change: `package.json` or its equivalent, configs, baselines, workflows, `.ai-factory/` files.
 ```
