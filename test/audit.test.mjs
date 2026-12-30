@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { spawn } from "node:child_process";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 
-import { withDb } from "../hooks/audit-db.mjs";
+import { dbPath, openDb, withDb } from "../hooks/audit-db.mjs";
 import {
   answer,
   auditOf,
@@ -314,6 +314,32 @@ test("parallel hooks don't lose or repeat events", async () => {
   assert.equal(kinds(root, "command").length, 12);
   assert.equal(kinds(root, "state").length, 1);
   assert.equal(auditOf(root).steps.length, 1);
+});
+
+// Another hook is just creating the database. SQLite then refuses the switch to WAL at once,
+// without waiting for the busy timeout.
+test("a hook waits while another one creates the database", async () => {
+  const { root } = project();
+  mkdirSync(dirname(dbPath(root)), { recursive: true });
+  const other = openDb(dbPath(root));
+  other.exec("create table other (x); begin immediate; insert into other values (1)");
+  const child = spawn("node", [join(PLUGIN, "hooks", "audit.mjs")], {
+    env: { ...process.env, CLAUDE_PROJECT_DIR: root },
+  });
+  const closed = new Promise((done) => child.on("close", done));
+  child.stdin.end(
+    JSON.stringify({
+      session_id: SESSION,
+      hook_event_name: "PostToolUse",
+      tool_name: "Bash",
+      tool_input: { command: "echo 1" },
+    }),
+  );
+  await new Promise((done) => setTimeout(done, 700));
+  other.exec("commit");
+  other.close();
+  await closed;
+  assert.equal(kinds(root, "command").length, 1);
 });
 
 test("hooks.json sends every audited event to the audit hook", () => {

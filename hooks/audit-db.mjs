@@ -3,6 +3,8 @@ import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 export const dbPath = (root) => join(root, ".ai-factory", "data", "factory.db");
+const BUSY_MS = 2000;
+const SQLITE_BUSY = 5;
 export const now = () => new Date().toISOString();
 
 // Entry N upgrades a database from version N to N+1. Append only; never edit an entry.
@@ -73,11 +75,30 @@ function loadSqlite() {
   }
 }
 
-function open(root) {
+export function openDb(path) {
   const Database = loadSqlite();
-  const db = new Database(dbPath(root));
-  db.exec("pragma busy_timeout = 2000; pragma journal_mode = wal; pragma foreign_keys = on");
+  return new Database(path);
+}
+
+function open(root) {
+  const db = openDb(dbPath(root));
+  db.exec(`pragma busy_timeout = ${BUSY_MS}; pragma foreign_keys = on`);
+  useWal(db);
   return db;
+}
+
+// SQLite refuses this switch at once, without the busy timeout, while another process creates
+// the database. WAL only makes parallel work faster, so after the wait it goes on without it.
+function useWal(db) {
+  const end = Date.now() + BUSY_MS;
+  while (true)
+    try {
+      return db.exec("pragma journal_mode = wal");
+    } catch (error) {
+      if ((error.errcode & 0xff) !== SQLITE_BUSY) throw error;
+      if (Date.now() > end) return;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+    }
 }
 
 function migrate(db) {
