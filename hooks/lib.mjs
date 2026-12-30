@@ -118,6 +118,9 @@ export const SKIP_MARKER =
 export const SUPPRESSION =
   /@ts-(ignore|nocheck|expect-error)|eslint-disable|#\s*type:\s*ignore|#\s*noqa|\/\/\s*nolint|#\s*pragma:\s*no cover|istanbul ignore|c8 ignore|oxlint-disable|@effect-diagnostics\S*\s.*:(off|skip-file)\b|#!?\[allow\([^)]*clippy::/;
 
+// Text that only talks about a marker turns nothing off. MDX is code, so it isn't here.
+const PROSE = /\.(md|markdown|txt|rst|adoc)$/i;
+
 const readText = (path) => (existsSync(path) ? readFileSync(path, "utf8") : "");
 
 // Paths the spec lists in a bullet under the given sections.
@@ -212,7 +215,7 @@ export function testIntegrity(job, range, locked = []) {
     "\n",
   )) {
     if (line.startsWith("+++ ")) file = line.replace(/^\+\+\+ (b\/)?/, "");
-    else if (!line.startsWith("+") || !file) continue;
+    else if (!line.startsWith("+") || !file || PROSE.test(file)) continue;
     else if (TEST_FILE.test(file) && SKIP_MARKER.test(line))
       problems.push(
         `adds a skip or focus marker in ${file}: ${line.slice(1).trim()}`,

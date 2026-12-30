@@ -28,9 +28,13 @@ ESM `.mjs`, no npm dependencies. `npm test` runs the tests (`node --test`); they
 the network or real GitHub.
 
 Every change to a guard in `hooks/` gets two kinds of tests: one that tries to get around it,
-and one that shows normal work still passes.
+and one that shows normal work still passes. Then run `npm run evals:guards`: it shows which
+commits of real projects the guard would refuse.
 
 ## Changes a user will notice
 
 Before building, write down every step of a new user, from install to the finished result.
 Build the shortest version of that list, and end with `README.md` describing it.
+
+Before adding a new kind of task, follow one through every step of its route in
+`skills/job/SKILL.md`: what does each agent do when the task gives it nothing to work on?

@@ -68,7 +68,7 @@ Line 1: `SPEC: READY`, or `SPEC: QUESTIONS` when a wrong guess would build the w
 `SURFACES`: comma-separated, or `none`:
 
 - `ui`: anything a user sees changes (layout, text, styles, focus, keyboard, messages)
-- `security`: auth or permissions, secrets, network requests, parsing stored or external data, untrusted input reaching HTML, URLs or `eval`, a new dependency
+- `security`: auth or permissions, secrets, network requests, parsing stored or external data, untrusted input reaching HTML, URLs or `eval`, a new dependency the app runs with. A new tool for checks or development alone isn't `security`: rate RISK at least `medium`, so a reviewer checks the package
 
 Unsure → rate higher.
 

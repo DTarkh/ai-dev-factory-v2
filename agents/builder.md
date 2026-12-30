@@ -58,6 +58,7 @@ BUILD: DONE
 ### Acceptance criteria
 
 1. [x] <criterion>: <test file> "<test name>"
+2. [x] <criterion that a temporary file makes a check fail>: `<command>` → "<the line of its output that names the file and the rule>". File removed.
 
 ### Checks
 

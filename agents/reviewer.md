@@ -46,6 +46,7 @@ A. Correctness and tests
 1. Every acceptance criterion is implemented and covered by a test that fails without the change. Locked tests have that proof in `tests-red.md`. For a criterion covered only by a test the builder wrote, read the test and the code it calls: name the line whose removal would make it fail. None → `[must fix]`.
 2. Test disputes in build.md and the test-writer's answers in tests.md: each changed locked test still checks its criterion as strictly as before.
 3. Edge cases from the spec. No broken existing behaviour.
+4. A criterion that a temporary file makes a check fail: you can't write that file. Read the tool's config for the rule, and in pass 2 the output the builder quotes in build.md. No output there → `[must fix]`.
 
 B. Scope and simplicity
 
@@ -59,7 +60,7 @@ C. Security
 1. Untrusted input reaching HTML, URLs or code (`innerHTML`, `dangerouslySetInnerHTML`, `eval`, `new Function`, `javascript:` URLs, unescaped `href`/`src`).
 2. Stored or external data used without validating its shape.
 3. Secrets, tokens or personal data in code, logs, storage or tests.
-4. Dependency, script, build or CI config changes that widen what runs.
+4. Dependency, script, build or CI config changes that widen what runs. A new package: its name is exactly the one the spec gives, and the lockfile adds only it and what it needs.
 5. Injection in server, shell or SQL code. Unsafe file paths. Open redirects.
 6. Server code: input validated before use; callers checked before reading or changing data.
 

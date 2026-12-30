@@ -10,7 +10,8 @@
   "scripts": {
     "test": "node --test \"test/**/*.test.mjs\" \"evals/*.test.mjs\"",
     "evals": "node evals/page.mjs --open",
-    "evals:judge": "node evals/judge.mjs"
+    "evals:judge": "node evals/judge.mjs",
+    "evals:guards": "node evals/guards.mjs"
   },
   "license": "MIT"
 }

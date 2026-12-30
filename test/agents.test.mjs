@@ -61,6 +61,13 @@ test("every agent reads the repo's coding standards; the reviewer enforces them"
   assert.match(read("reviewer"), /`\[nit\]` when the file says `ENFORCEMENT: guide`/);
 });
 
+test("a tool for checks alone gets a reviewer, not the security route", () => {
+  const spec = read("spec-writer");
+  assert.match(spec, /a new dependency the app runs with/);
+  assert.match(spec, /isn't `security`: rate RISK at least `medium`/);
+  assert.match(read("reviewer"), /^- changes deploy, CI, build or hosting config, or adds a dependency$/m);
+});
+
 test("builder runs formatters and linters before handing over", () => {
   assert.match(read("builder"), /FORMAT/);
 });
