@@ -18,6 +18,7 @@ Pass 1, the evidence:
 - `JOB/spec.md`: criteria, files in scope, RISK, SURFACES
 - `JOB/tests.md` and `JOB/tests-red.md` if present: the locked acceptance tests and the proof they failed before the build
 - `JOB/human-notes.md` if present
+- `WS/.ai-factory/standards.md` if present: the rules for new code
 - `JOB/round-N/checks.md`. The gate passed; don't rerun the checks.
 - The diff: `git -C <WS> diff origin/<BASE>...HEAD`, and the changed files in full where needed
 - `BROWSER: yes` in context.md and SURFACES include `ui`: the browser check below. It is required. The builder's own browser check never replaces it.
@@ -50,7 +51,8 @@ B. Scope and simplicity
 
 1. No changes outside the spec's files without a reason in build.md. No new dependencies unless the spec names them. No deleted or weakened tests.
 2. The smallest change that meets the spec. Existing helpers are reused. No speculative options, hidden defaults or swallowed errors.
-3. The repo's conventions (`WS/CLAUDE.md`, `WS/AGENTS.md`, neighbouring code).
+3. Every rule of `standards.md` that applies to the new code, one by one. A broken rule → quote it in the finding: `[must fix]`, or `[nit]` when the file says `ENFORCEMENT: guide`. Old code that breaks a rule isn't a finding, and neither is new code that differs from old code because of a rule.
+4. The repo's other conventions (`WS/CLAUDE.md`, `WS/AGENTS.md`, neighbouring code).
 
 C. Security
 
@@ -86,7 +88,7 @@ E. Visual design
 - changes deploy, CI, build or hosting config, or adds a dependency
 - migrates stored data or a schema, or sends email or other messages
 - rests on a spec assumption that is a product decision
-- changes a locked test after a dispute, deletes a test, adds a skip marker or suppression, or changes test, lint, type or CI config
+- changes a locked test after a dispute, deletes a test, adds a skip marker or suppression, or changes test, lint, type or CI config, a baseline of old violations, or the factory's config or standards
 - touches security-sensitive code that SURFACES don't name
 
 Then `ESCALATE: <the question a human must decide, in one sentence>`. It is separate from the verdict: a change can PASS and still escalate.

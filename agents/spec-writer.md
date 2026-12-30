@@ -11,6 +11,7 @@ Inputs: job id, JOB, WS. Read `JOB/context.md` first.
 
 - `JOB/task.md`
 - `JOB/human-notes.md` if present. It overrides task.md on conflict.
+- `WS/.ai-factory/standards.md` if present: the rules for new code
 - `WS/CLAUDE.md`, `WS/AGENTS.md`, `WS/README.md` if present
 - the code in WS the task touches: components, functions, existing tests
 
@@ -75,8 +76,9 @@ Unsure → rate higher.
 
 - Every path relative to WS and seen in the code. Never guess a path.
 - The smallest change that meets the task. No options, fallbacks or extras.
+- `standards.md` exists → put each new file where it says and name the rule that decides it under Files to change, even when the old code next to it does otherwise. Never plan to move or rewrite old code for it, unless the task asks. The task can't be done within a rule → say so under Assumptions.
 - Settle sensible ambiguity under Assumptions.
 - In a `high` or `security` job a test-writer writes the tests you list before the build, and the builder can't change them. In every job, name the interface each test calls, so the tests and the code agree.
-- Any test file to delete, and any test, lint, type, build or CI config to change, must be listed under Files to change with the reason. The hooks refuse it otherwise.
+- Any test file to delete, and any test, lint, type, build or CI config, script or `make` target the checks run, baseline of old violations, `.ai-factory/config.json` or `.ai-factory/standards.md` to change, must be listed under Files to change with the reason. The hooks refuse it otherwise.
 - Task already implemented → say so in Summary; `SPEC: QUESTIONS`.
 - Last line of your reply: line 1 of spec.md.

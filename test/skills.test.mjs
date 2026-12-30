@@ -114,6 +114,7 @@ test("setup skill: invocable by the model, writes every file, no diagrams", () =
     ".gitignore",
     "CLAUDE.md",
     ".ai-factory/backlog.md",
+    ".ai-factory/standards.md",
   ]) {
     assert.ok(text.includes(file), file);
   }
@@ -121,6 +122,28 @@ test("setup skill: invocable by the model, writes every file, no diagrams", () =
   assert.match(text, /branches\/<BASE>\/protection/);
   assert.doesNotMatch(text, /sandbox/i);
   for (const pattern of HUMAN_ONLY) assert.doesNotMatch(text, pattern);
+});
+
+test("setup skill: asks about coding standards, and leaves missing tools to a job", () => {
+  const text = skill("setup");
+  const ask = text.split("## 3. Ask")[1].split("## 4. Write")[0];
+  for (const part of [
+    "Which architecture should new code follow?",
+    "What should make mistakes harder?",
+    "No standards",
+    "`new`, `all`, `guide`",
+  ])
+    assert.ok(ask.includes(part), part);
+  assert.ok(text.includes("${CLAUDE_PLUGIN_ROOT}/skills/setup/WRITE-STANDARDS.md"));
+  const write = readFileSync(join(PLUGIN, "skills", "setup", "WRITE-STANDARDS.md"), "utf8");
+  assert.match(write, /^ENFORCEMENT: new$/m);
+  // The task check of a job passes a task file only with this heading.
+  assert.match(write, /^## Acceptance criteria$/m);
+  assert.match(write, /at the top of the backlog/);
+  // Only a skill's own text gets the plugin's path filled in.
+  assert.doesNotMatch(write, /\$\{/);
+  for (const pattern of HUMAN_ONLY) assert.doesNotMatch(write, pattern);
+  assert.match(skill("job"), /except `\.ai-factory\/standards\.md`/);
 });
 
 test("job skill: headless runs ask on the issue and never merge", () => {

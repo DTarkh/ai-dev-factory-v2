@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 
 import { recordDenial } from "./audit-db.mjs";
+import { checkChanges, checkFiles, isSharedFile } from "./check-scripts.mjs";
 
 export const INACTIVE_STAGES = ["merged", "stopped", "pr"];
 
@@ -109,11 +110,13 @@ export function activeJob(input) {
 export const TEST_FILE =
   /(^|\/)(__tests__|tests?|spec|e2e)\/|\.(test|spec)\.[cm]?[jt]sx?$|_test\.(go|py)$|(^|\/)test_[^/]*\.py$/;
 export const CHECK_CONFIG =
-  /(^|\/)(tsconfig[^/]*\.json|\.eslintrc[^/]*|eslint\.config\.[^/]+|\.prettierrc[^/]*|prettier\.config\.[^/]+|biome\.jsonc?|(jest|vitest|playwright|cypress)\.config\.[^/]+|\.mocharc[^/]*|karma\.conf\.[^/]+|pytest\.ini|tox\.ini|setup\.cfg|\.coveragerc|mypy\.ini|ruff\.toml|\.golangci\.[^/]+|\.rubocop\.yml|\.pre-commit-config\.yaml)$|(^|\/)\.github\//;
+  /(^|\/)(tsconfig[^/]*\.json|\.eslintrc[^/]*|eslint\.config\.[^/]+|\.prettierrc[^/]*|prettier\.config\.[^/]+|biome\.jsonc?|(jest|vitest|playwright|cypress)\.config\.[^/]+|\.mocharc[^/]*|karma\.conf\.[^/]+|pytest\.ini|tox\.ini|setup\.cfg|\.coveragerc|mypy\.ini|ruff\.toml|\.golangci\.[^/]+|\.rubocop\.yml|\.pre-commit-config\.yaml|steiger\.config\.[^/]+|\.dependency-cruiser[^/]*|\.oxlintrc[^/]*|oxlint\.config\.[^/]+|vite\.config\.[^/]+|turbo\.json|nx\.json|\.?[jJ]ustfile|Taskfile\.ya?ml|\.importlinter|importlinter\.toml|\.?clippy\.toml)$|(^|\/)\.github\/|^\.ai-factory\/(config\.json|standards\.md)$/;
+// ESLint's list of old violations. It may shrink, never grow.
+const BASELINE = /(^|\/)eslint-suppressions\.json$/;
 export const SKIP_MARKER =
   /\b(it|test|describe|context|suite)\.(skip|only|todo)\b|\b(xit|xdescribe|xtest|fit|fdescribe)\s*\(|@pytest\.mark\.(skip|xfail)|\bpytest\.skip\(|unittest\.skip|\bt\.Skip(Now|f)?\(|#\[ignore\]/;
 export const SUPPRESSION =
-  /@ts-(ignore|nocheck|expect-error)|eslint-disable|#\s*type:\s*ignore|#\s*noqa|\/\/\s*nolint|#\s*pragma:\s*no cover|istanbul ignore|c8 ignore/;
+  /@ts-(ignore|nocheck|expect-error)|eslint-disable|#\s*type:\s*ignore|#\s*noqa|\/\/\s*nolint|#\s*pragma:\s*no cover|istanbul ignore|c8 ignore|oxlint-disable|@effect-diagnostics\S*\s.*:(off|skip-file)\b|#!?\[allow\([^)]*clippy::/;
 
 const readText = (path) => (existsSync(path) ? readFileSync(path, "utf8") : "");
 
@@ -139,6 +142,32 @@ export function specPaths(
 export const humanAllowsTestChanges = (jobDir) =>
   /^##\s+allow-test-changes\b/im.test(readText(join(jobDir, "human-notes.md")));
 
+// A file before and after, from a diff that shows all of it.
+function versions(diff) {
+  const lines = diff.split("\n");
+  const body = lines.slice(lines.findIndex((l) => l.startsWith("@@")) + 1);
+  return ["-", "+"].map((mark) =>
+    body
+      .filter((l) => l[0] === " " || l[0] === mark)
+      .map((l) => l.slice(1))
+      .join("\n"),
+  );
+}
+
+// Whether a baseline allows more violations than before.
+function baselineGrows(before, after) {
+  try {
+    const old = JSON.parse(before || "{}");
+    return Object.entries(JSON.parse(after || "{}")).some(([file, rules]) =>
+      Object.entries(rules).some(
+        ([rule, { count }]) => !(count <= (old[file]?.[rule]?.count ?? 0)),
+      ),
+    );
+  } catch {
+    return true; // unreadable: a human decides
+  }
+}
+
 // Problems in `git diff <range>` run in the worktree. `locked`: paths no one may change.
 export function testIntegrity(job, range, locked = []) {
   if (humanAllowsTestChanges(job.dir)) return [];
@@ -146,6 +175,9 @@ export function testIntegrity(job, range, locked = []) {
     spawnSync("git", args, { cwd: job.workspace, encoding: "utf8" }).stdout ??
     "";
   const allowed = specPaths(job.dir);
+  const scripts = checkFiles(job.config.checks, (file) =>
+    readText(join(job.workspace, file)),
+  );
   const problems = [];
   for (const line of git(["diff", "--no-renames", "--name-status", ...range])
     .split("\n")
@@ -159,6 +191,21 @@ export function testIntegrity(job, range, locked = []) {
       problems.push(
         `changes check or CI config ${path}, which the spec doesn't list`,
       );
+    else if (scripts.has(path) && !TEST_FILE.test(path) && !allowed.has(path))
+      problems.push(`changes ${path}, which the checks run and the spec doesn't list`);
+    else if ((BASELINE.test(path) || isSharedFile(path)) && !allowed.has(path)) {
+      const [before, after] = versions(
+        git(["diff", "--no-renames", "-U1000000", ...range, "--", path]),
+      );
+      if (!BASELINE.test(path)) {
+        const parts = checkChanges(path, before, after, job.config.checks);
+        if (parts.length)
+          problems.push(
+            `changes what the checks run in ${path} (${parts.join(", ")}), which the spec doesn't list`,
+          );
+      } else if (baselineGrows(before, after))
+        problems.push(`adds violations to the baseline ${path}`);
+    }
   }
   let file = null;
   for (const line of git(["diff", "--no-renames", "-U0", ...range]).split(

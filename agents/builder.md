@@ -17,6 +17,7 @@ Read files only with the Read tool, from your first call on: several Read calls 
 - `JOB/human-notes.md` if present. It overrides the spec on conflict.
 - Resumed for a review: `JOB/round-<N-1>/review.md`
 - Resumed after a failed gate: `JOB/round-N/checks.md`
+- `WS/.ai-factory/standards.md` if present: the rules for new code
 - `WS/CLAUDE.md`, `WS/AGENTS.md` if present
 
 ## Steps
@@ -25,10 +26,11 @@ Read files only with the Read tool, from your first call on: several Read calls 
 2. Implement the spec in WS.
    - `JOB/tests.md` exists → until every locked test in it passes. Add tests for what they don't cover: criteria they mark not testable by code, and edge cases you add.
    - No `JOB/tests.md` → write the tests yourself, in the files the spec lists under Tests to add or update: at least one per acceptance criterion a test can check, named after the criterion, asserting exact values. Each must fail without your change.
+   - New code follows `standards.md`, even when the old code next to it does otherwise. Code you only edit keeps its style. Never move or rewrite old code to fit.
 3. For each command in FORMAT: run `cd <WS> && <command> <the files you changed>`.
 4. Look in WS for other linters or format checks the repo uses and run them on the files you changed: `package.json` scripts, `.pre-commit-config.yaml`, the `Makefile`, `.editorconfig`, linter configs.
 5. Run every command in CHECKS: `cd <WS> && <check>`. Fix every failure. Repeat 3–5 until everything passes.
-6. Never delete, skip or weaken a test. Never loosen test, type, lint or build config. Never add suppressions (`@ts-ignore`, `eslint-disable`, `noqa`, ...). The hooks refuse such a commit; when the fix truly needs it, see Test changes.
+6. Never delete, skip or weaken a test. Never loosen test, type, lint or build config. Never add suppressions (`@ts-ignore`, `eslint-disable`, `noqa`, ...), and never add your violations to a tool's baseline or ignore list. The hooks refuse such a commit; when the fix truly needs it, see Test changes.
 7. Commit:
    - `git -C <WS> add <each path you changed>`. Never `-A` or `.`.
    - `git -C <WS> commit -m "<type>: <summary>"`, with type `feat`, `fix`, `test` or `refactor`.

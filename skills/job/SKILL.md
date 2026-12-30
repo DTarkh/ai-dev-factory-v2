@@ -155,7 +155,7 @@ First, every run: `HELPER start <ROOT> <session id>`. In the same message, read 
 4. Check the user's checkout (headless: only 4.1). The job starts from `origin/<BASE>`, so local work it can't see must be on GitHub first.
    1. `git -C <ROOT> fetch origin <BASE>`
    2. `git -C <ROOT> rev-parse --verify --quiet refs/heads/<BASE>` succeeds → AHEAD = `git -C <ROOT> rev-list --count origin/<BASE>..<BASE>`, BEHIND = `git -C <ROOT> rev-list --count <BASE>..origin/<BASE>`. Otherwise both 0.
-   3. DIRTY = the lines of `git -C <ROOT> status --porcelain` whose path isn't under `.ai-factory/`.
+   3. DIRTY = the lines of `git -C <ROOT> status --porcelain` whose path isn't under `.ai-factory/`, except `.ai-factory/standards.md`: agents read GitHub's version of it.
    4. AHEAD > 0 or DIRTY not empty → one AskUserQuestion. Say what was found: "<AHEAD> commits on your local <BASE> aren't pushed" and/or the dirty files (at most 10). Say the job starts from GitHub's <BASE>, won't see them, and pulling after the merge would need a merge. Options:
       - "Stop: I'll push first" (recommended) → print the commands to run (`git push origin <BASE>`, or commit first for dirty files), then `/ai-factory:job next` again. Stop.
       - "Start without them" → continue.

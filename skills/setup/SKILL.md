@@ -20,7 +20,8 @@ Read, if present:
 - `pyproject.toml`, `requirements.txt`, `uv.lock`, `go.mod`, `Cargo.toml`, `Makefile`
 - `.prettierrc*`, `eslint.config.*`, `.eslintrc*`, `biome.json`, `.pre-commit-config.yaml`, `.editorconfig`
 - `.github/workflows/*`, `.gitlab-ci.yml`
-- `CLAUDE.md`, `AGENTS.md`, `README.md`, `.gitignore`
+- `CLAUDE.md`, `AGENTS.md`, `README.md`, `.gitignore`, `.ai-factory/standards.md`
+- `steiger.config.*`, `.dependency-cruiser.*`, `.importlinter`, `importlinter.toml`, `.golangci.*`, `.oxlintrc.*`, `clippy.toml`
 - `.claude/settings.json`, `.claude/settings.local.json`, `.ai-factory/config.json`
 
 Run:
@@ -66,6 +67,7 @@ Derive:
   - checks: `cargo build`, `cargo test`, `cargo clippy -- -D warnings`
   - format: `cargo fmt --`
 - `Makefile` targets `test`, `lint`, `build` → `make <target>`.
+- STYLE: how the code is written today. Read 5–10 source files from different folders. Note the folder layout and which folder imports which, error handling, how outside data is read and validated, state, and how strict the type and lint config is.
 - CI:
   - `.github/workflows/*.yml` → `ci.required: true`
   - `.gitlab-ci.yml` only → `ci.required: false`; tell the user only GitHub checks are read
@@ -90,6 +92,18 @@ At most two AskUserQuestion rounds. The first option is recommended.
 | How should finished work land?                                      | PR only, I merge / Auto-merge reviewed jobs when CI is green; low-risk jobs without UI changes get no review and wait for me                           | `delivery.autoMerge`: `false`, `true`              |
 | Does the repo run CI on pull requests? Ask only if no CI was found. | No CI: don't wait / It has CI                                                      | `ci.required`                                      |
 | Check UI changes in a real browser? Ask only if dev was found.      | No (recommended without agent-browser) / Yes (needs `agent-browser`)               | `review.browser`                                   |
+
+Then one round about coding standards. Say first, in two or three lines, what STYLE found, and: "Only new code follows what you choose. Old code stays as it is." Leave out what the repo already has. An existing `.ai-factory/standards.md` holds the current answers: the first option of each question keeps them.
+
+| Question | Options | Goes to |
+| -------- | ------- | ------- |
+| Which architecture should new code follow? | Keep the current one: <it in a few words> (recommended) / <one that suits the stack> / No standards: agents copy the code around them, as now | `standards.md`, Architecture |
+| What should make mistakes harder? (multiSelect) | Strict types and linting (recommended) / Validate all outside data (recommended) / <one library or pattern that suits the stack> / None of these | `standards.md`, Rules |
+| How strictly should the rules hold? | Block new violations only (recommended) / Block all: the first jobs also fix the old ones / Guide only: nothing is blocked | `ENFORCEMENT`: `new`, `all`, `guide` |
+
+- Architecture that suits the stack: a frontend app → Feature-Sliced Design. A backend, CLI or library in any language → layers with one-way imports, or modules by feature, whichever is closer to the code.
+- Library or pattern that suits the stack: TypeScript → Effect; say in its description that it changes how all new code is written and the team has to know it. Python → Pydantic models instead of dicts. Go, Rust and others → the usual way to make errors explicit in that language. None suits → leave the option out.
+- "No standards" → skip the rest of this topic. `standards.md` exists → ask before deleting it.
 
 Then one more round, about GitHub Issues. Say first: "Tasks in this project start when you run /ai-factory:job. That always works. GitHub Issues are a second, separate way: you label an issue `ai-ready`, and a job starts by itself. It asks its questions on the issue, opens a pull request and never merges."
 
@@ -146,6 +160,7 @@ Show each file's new content, or the change for existing files. Ask "Write these
      - `Bash(<cmd>*)` for the install command, each check and each format command
      - `Bash(<dev command up to {port}>*)` if dev is set
      - `Bash(agent-browser *)` if browser review is on
+     - each standards task (item 8): `Bash(<its install command>*)` and `Bash(<its tool's command>*)`
      - `Edit(./.ai-factory/**)` (`Edit` rules cover every file tool; `Write(...)` rules are ignored)
    - `permissions.deny`: `Bash(rm -rf*)`, `Bash(git push --force*)`, `Bash(git push -f*)`, `Read(**/.env)`, `Read(**/.env.*)`
 3. `.claude/settings.local.json`: keep existing entries.
@@ -164,6 +179,7 @@ Show each file's new content, or the change for existing files. Ask "Write these
    ```
 6. `.ai-factory/data/local.json`: `{"watchIssues": true}` or `false`, from the question about GitHub issues. It is this computer's own answer and git ignores it: when `headless` is in the config but this file is missing, someone else chose `headless`, so ask the question again. Turning `watchIssues` off never removes `headless` from the shared config without asking: teammates may use it.
 7. `.ai-factory/backlog.md`, if missing: the content of `${CLAUDE_PLUGIN_ROOT}/templates/backlog.md`.
+8. The user chose standards → read `${CLAUDE_PLUGIN_ROOT}/skills/setup/WRITE-STANDARDS.md` now, before you show the files, and write what it says: `.ai-factory/standards.md`, and one task per missing tool at the top of the backlog. Leave installing and configuring the tools to those tasks.
 
 ## 5. Verify
 
@@ -196,9 +212,10 @@ Report each item as ✓ or ✗ with a one-line detail.
 1. Say: the permission changes take effect in the next Claude Code session.
 2. Ask: "Shape the first tasks now?" Yes → invoke the skill `ai-factory:intent` with `next`.
 3. End with the next steps:
-   - commit `.ai-factory/config.json`, `.ai-factory/backlog.md`, `.claude/settings.json`, `.gitignore`, `CLAUDE.md`
+   - commit `.ai-factory/config.json`, `.ai-factory/standards.md`, `.ai-factory/tasks/`, `.ai-factory/backlog.md`, `.claude/settings.json`, `.gitignore`, `CLAUDE.md`
    - open a new Claude Code session in this repo
    - tasks in this project: run `/ai-factory:job next`
+   - standards tasks written: they are first in the backlog, one pull request each. Merge each one and run `git pull` before other jobs: its rule blocks from then on. Until then only the reviewer checks it
    - `watchIssues` true: label an issue `ai-ready`. The watcher starts with each session in this repo, says so in one line, and ends when the last one closes
    - container chosen: start it as described in `${CLAUDE_PLUGIN_ROOT}/container/README.md`, then label an issue `ai-ready`
    - `/ai-factory:job board` opens the dashboard

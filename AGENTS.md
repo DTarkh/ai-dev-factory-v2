@@ -27,6 +27,9 @@ no skill or hook uses them. Node ≥ 22.13,
 ESM `.mjs`, no npm dependencies. `npm test` runs the tests (`node --test`); they never use
 the network or real GitHub.
 
+Every change to a guard in `hooks/` gets two kinds of tests: one that tries to get around it,
+and one that shows normal work still passes.
+
 ## Changes a user will notice
 
 Before building, write down every step of a new user, from install to the finished result.

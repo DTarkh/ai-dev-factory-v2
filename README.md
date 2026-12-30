@@ -19,8 +19,9 @@ You need [Claude Code](https://claude.com/claude-code), Node 22.13 or later, git
    ```text
    /plugin install ai-factory@ai-factory
    ```
-2. Set it up. It learns your repo, asks a few questions, writes its config and checks
-   that everything works:
+2. Set it up. It learns your repo, asks a few questions, including which
+   [coding standards](#coding-standards) to follow, writes its config and checks that
+   everything works:
    ```text
    /ai-factory:setup
    ```
@@ -79,6 +80,7 @@ Setup adds only configuration and job data:
 | Path                                           | Committed | Contents                                       |
 | ---------------------------------------------- | --------- | ---------------------------------------------- |
 | `.ai-factory/config.json`                      | yes       | checks, base branch, delivery and review rules |
+| `.ai-factory/standards.md`                     | yes       | the rules new code follows, if you choose any  |
 | `.ai-factory/backlog.md`, `.ai-factory/tasks/` | yes       | the task queue and shaped tasks                |
 | `.ai-factory/data/`                            | no        | each job's state, every agent's output, the audit log |
 | `.claude/settings.json`                        | yes       | shared permission rules for the factory        |
@@ -91,6 +93,30 @@ Code changes never happen in your checkout. Each job gets its own git worktree i
 worktree and branch are removed when the job is merged (also when you merge the PR on
 GitHub) or stopped. `/ai-factory:job clean` removes any that are left over. Job records in
 `.ai-factory/data/` stay, for the dashboard.
+
+## Coding standards
+
+Setup looks at how your code is written and asks three things: which architecture new code
+follows, what should make mistakes harder, and how strictly the rules hold. You can skip it.
+
+1. Your answers become `.ai-factory/standards.md`, a short file you can edit. The agents
+   follow it in every job, and the reviewer checks each rule.
+2. For each tool that is missing, setup puts a task at the top of your backlog. Run it with
+   `/ai-factory:job next`, merge its pull request and run `git pull`. From then on, code that
+   breaks the rule fails your checks.
+
+What setup suggests depends on your stack. For a React and TypeScript app:
+
+| To prevent | Tool |
+| --- | --- |
+| Missing values, `any`, forgotten promises | strict TypeScript and typescript-eslint |
+| Effects and state used wrongly | the React Hooks lint rules |
+| Bad data from APIs, forms and storage | Zod |
+| Tangled imports | Feature-Sliced Design, checked by Steiger |
+| Errors nobody handles | Effect, if your team wants that style |
+
+Only new code has to follow the rules. By default, violations you already have don't block
+jobs. Low-risk jobs get no reviewer, so there only the tools check the rules.
 
 ## Joining a repo that already uses it
 
@@ -181,6 +207,8 @@ gets a spec, a build and your checks, and only risky work gets every step.
   accessibility, and visual design. If you turn the browser on, it compares each changed
   screen with the one before the change. It sends you what only a person should decide,
   such as auth changes, new dependencies and data migrations.
+- **Your coding standards.** New code follows the architecture and rules you choose in setup.
+  Tools check what they can, and the reviewer checks the rest. [How it works](#coding-standards).
 - **Gates.** Your checks must pass before review, and again when the base branch has moved. CI must be green,
   and the branch must contain the latest base branch, before a merge.
 - **CI fixes.** When CI fails on the PR, a fixer agent finds and fixes the cause.
@@ -190,8 +218,9 @@ gets a spec, a build and your checks, and only risky work gets every step.
   [How to start it](#jobs-from-github-issues).
 - **Parallel jobs.** Each job has its own worktree, branch and ports.
 - **Guardrails.** Each agent writes only its own file, with the file tools or from Bash. Agents can't push, force-push,
-  merge, or read `.env` files. Commits that delete or skip tests, add suppressions or
-  loosen check config are refused unless the spec or you allow it.
+  merge, or read `.env` files. Commits that delete or skip tests, add suppressions, or change
+  check config, the scripts your checks run or your standards are refused unless the spec or
+  you allow it.
 - **Dashboard.** Jobs move across stages live, with each review round and every file
   an agent wrote. Each job has a timeline in the order things happened: green for finished
   work, orange for another try, red for a refused call, pink when it waits for you, yellow

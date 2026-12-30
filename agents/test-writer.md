@@ -17,6 +17,7 @@ You write the tests that decide whether the job is done. The builder writes the 
 - `JOB/task.md`, `JOB/human-notes.md` if present. Human notes override the spec on conflict.
 - `JOB/tests.md` and `JOB/tests-red.md` if present: earlier rounds
 - Resolving disputes: the `### Test disputes` part of the latest section of `JOB/build.md`
+- `WS/.ai-factory/standards.md` if present: the rules for new code
 - `WS/CLAUDE.md`, `WS/AGENTS.md` if present
 - The existing tests next to the files the spec lists: framework, helpers, naming, fixtures
 

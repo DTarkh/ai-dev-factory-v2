@@ -324,6 +324,20 @@ test("commit guard: locked tests, deleted tests, skips, suppressions, config", (
     [{ "src/b.ts": "// @ts-ignore\nconst b = 1;\n" }, {}, 2, /suppression/],
     [{ "tsconfig.json": '{"strict": false}\n' }, {}, 2, /config/],
     [{ ".github/workflows/ci.yml": "on: push\n" }, {}, 2, /config/],
+    [{ "steiger.config.ts": "export default [];\n" }, {}, 2, /config/],
+    [{ ".dependency-cruiser-known-violations.json": "[]\n" }, {}, 2, /config/],
+    [{ ".importlinter": "[importlinter]\n" }, {}, 2, /config/],
+    [{ "vite.config.ts": "export default {};\n" }, {}, 2, /config/],
+    [{ "turbo.json": "{}\n" }, {}, 2, /config/],
+    [{ "justfile": "lint:\n" }, {}, 2, /config/],
+    [{ "src/vite-env.d.ts": "export {};\n" }, {}, 0],
+    [{ ".ai-factory/standards.md": "# Coding standards\n" }, {}, 2, /config/],
+    [{ ".ai-factory/config.json": "{}\n" }, {}, 2, /config/],
+    [{ ".ai-factory/tasks/002-b.md": "# Task\n" }, {}, 0],
+    [{ "src/c.ts": "// @effect-diagnostics floatingEffect:off\n" }, {}, 2, /suppression/],
+    [{ "src/c.ts": "// @effect-diagnostics-next-line *:off\n" }, {}, 2, /suppression/],
+    [{ "src/c.ts": "// @effect-diagnostics floatingEffect:error\n" }, {}, 0],
+    [{ "src/c.rs": "#[allow(clippy::unwrap_used)]\n" }, {}, 2, /suppression/],
   ];
   for (const [files, opts, code, reason] of cases) {
     const p = withTests({ lockedTests: ["test/a.test.js"] });
@@ -360,6 +374,85 @@ test("commit guard: the spec or a human can allow it; the test-writer edits lock
     commitBy(p, "ai-factory:test-writer", { "test/a.test.js": "test('a2');\n" })
       .status,
     0,
+  );
+});
+
+test("commit guard: package.json may change, but not the scripts the checks run", () => {
+  const json = (lint, more = {}) => `${JSON.stringify({ scripts: { lint }, ...more }, null, 2)}\n`;
+  const start = () => {
+    const p = withTests();
+    writeFileSync(
+      join(p.root, ".ai-factory", "config.json"),
+      JSON.stringify({ baseBranch: "main", commands: { checks: ["npm run lint"] } }),
+    );
+    writeFileSync(join(p.ws, "package.json"), json("eslint . && steiger ./src"));
+    sh(p.ws, "git", ["add", "package.json"]);
+    sh(p.ws, "git", ["commit", "-qm", "chore: package"]);
+    return p;
+  };
+  const weaker = { "package.json": json("eslint .") };
+  let r = commitBy(start(), "ai-factory:builder", {
+    "package.json": json("eslint . && steiger ./src", { dependencies: { zod: "4" } }),
+  });
+  assert.equal(r.status, 0, r.stderr);
+  r = commitBy(start(), "ai-factory:builder", weaker);
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /changes what the checks run in package\.json \(script lint\)/);
+  const script = { "scripts/check.mjs": "process.exit(0);\n" };
+  let p = start();
+  assert.equal(commitBy(p, "ai-factory:builder", script).status, 0, "no check runs it");
+  p = start();
+  writeFileSync(join(p.ws, "package.json"), json("node scripts/check.mjs"));
+  sh(p.ws, "git", ["commit", "-qam", "chore: script"]);
+  assert.match(
+    commitBy(p, "ai-factory:builder", script).stderr,
+    /changes scripts\/check\.mjs, which the checks run/,
+  );
+  p = start();
+  writeFileSync(
+    join(p.dir, "spec.md"),
+    "SPEC: READY\n\n## Files to change\n\n- `package.json`: the lint script\n",
+  );
+  assert.equal(commitBy(p, "ai-factory:builder", weaker).status, 0);
+});
+
+test("commit guard: ESLint's baseline may shrink but not grow", () => {
+  const file = "eslint-suppressions.json";
+  const text = (counts) =>
+    `${JSON.stringify(
+      Object.fromEntries(
+        Object.entries(counts).map(([f, count]) => [f, { "no-undef": { count } }]),
+      ),
+      null,
+      2,
+    )}\n`;
+  const cases = [
+    [{ "a.js": 1, "b.js": 1 }, 0],
+    [{ "b.js": 1 }, 0],
+    [{}, 0],
+    [{ "a.js": 3, "b.js": 1 }, 2],
+    [{ "a.js": 1, "c.js": 1 }, 2],
+  ];
+  for (const flags of ["", "-a "])
+    for (const [counts, code] of cases) {
+      const p = withTests();
+      writeFileSync(join(p.ws, file), text({ "a.js": 2, "b.js": 1 }));
+      sh(p.ws, "git", ["add", file]);
+      sh(p.ws, "git", ["commit", "-qm", "chore: baseline"]);
+      const r = commitBy(p, "ai-factory:builder", { [file]: text(counts) }, { flags });
+      assert.equal(r.status, code, `${flags}${JSON.stringify(counts)} ${r.stderr}`);
+      if (code) assert.match(r.stderr, /adds violations to the baseline/);
+    }
+  const p = withTests();
+  assert.equal(
+    commitBy(p, "ai-factory:builder", { [file]: text({ "a.js": 1 }) }).status,
+    2,
+    "a new baseline",
+  );
+  assert.equal(
+    commitBy(p, "ai-factory:builder", { [file]: "not json" }).status,
+    2,
+    "unreadable",
   );
 });
 
