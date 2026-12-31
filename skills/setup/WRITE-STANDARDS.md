@@ -42,13 +42,14 @@ ENFORCEMENT: new
 | Strict linting, TypeScript | typescript-eslint `strictTypeChecked`; React: also `eslint-plugin-react-hooks` `recommended` | ESLint's suppressions file |
 | Strict linting, other languages | the linter the repo uses, or the usual one (Ruff, golangci-lint, Clippy), with its rules for ignored errors and unsafe calls | its baseline or ignores per folder. golangci-lint reports only new issues; CI then needs the full git history |
 | Outside data | the validation library the repo uses, or the usual one (TypeScript: Zod; Python: Pydantic) | none: the reviewer checks it, and strict linting reports untyped data |
-| Feature-Sliced Design | Steiger | no baseline: ignore the old folders |
+| Feature-Sliced Design | Steiger, and the repo's linter for what Steiger skips (below) | no baseline: ignore the old folders |
 | Import direction, JavaScript or TypeScript | ESLint's import restrictions when the repo uses ESLint, otherwise dependency-cruiser | the suppressions file, or dependency-cruiser's known violations |
 | Import direction, Python | import-linter, a layers contract | its ignored imports |
 | Import direction, Go | golangci-lint with depguard | as for linting |
 | Effect | the Effect rules for Oxlint in `@effect/tsgo` | looser settings for the old folders |
 
 - No tool can check a rule → no task: the reviewer checks it. With `all`, old code that breaks such a rule today → one task that fixes it.
+- Steiger checks only files inside the layers. The same task adds two rules to the linter (ESLint: `no-restricted-imports`, plus `no-restricted-syntax` for `import()`), for every import alias and for relative paths: files outside the layers, such as `src/routes/`, import a slice only through its index; layers below `app` never import a route or the router. Each gets its own acceptance criterion with a bad file.
 - Look up the packages, commands and options in the tool's current docs, with a docs tool or WebSearch: they change. You can't → write "check the docs first" next to it in the task.
 - A fixed old violation must not fail the check because its baseline entry is now unused. Look up the option for that too.
 

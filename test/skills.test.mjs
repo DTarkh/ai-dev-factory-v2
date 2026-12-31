@@ -205,3 +205,9 @@ test("job skill: status.json changes only through the helper, with fields it kno
     known.map((f) => f.trim()).filter((f) => f !== "reviews"),
   );
 });
+
+test("the Feature-Sliced Design task also covers what Steiger skips", () => {
+  const text = readFileSync(join(PLUGIN, "skills/setup/WRITE-STANDARDS.md"), "utf8");
+  assert.match(text, /files outside the layers, such as `src\/routes\/`, import a slice only through its index/);
+  assert.match(text, /`no-restricted-syntax` for `import\(\)`/);
+});

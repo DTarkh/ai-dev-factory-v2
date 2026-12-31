@@ -112,7 +112,7 @@ What setup suggests depends on your stack. For a React and TypeScript app:
 | Missing values, `any`, forgotten promises | strict TypeScript and typescript-eslint |
 | Effects and state used wrongly | the React Hooks lint rules |
 | Bad data from APIs, forms and storage | Zod |
-| Tangled imports | Feature-Sliced Design, checked by Steiger |
+| Tangled imports | Feature-Sliced Design, checked by Steiger and your linter |
 | Errors nobody handles | Effect, if your team wants that style |
 
 How strictly the rules hold:
